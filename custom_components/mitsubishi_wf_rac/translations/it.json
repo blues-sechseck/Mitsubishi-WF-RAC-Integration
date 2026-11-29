@@ -76,6 +76,17 @@
       "title": "I dati di funzionamento di {device_name} non sono disponibili",
       "description": "I sensori diagnostici di compressore, corrente, temperature e posizione della valvola EEV vengono letti con una richiesta aggiuntiva una volta al minuto. Questa unità accetta la richiesta e risponde, ma non ha mai restituito nemmeno un segmento: quei sensori non avrebbero mai potuto mostrare un valore, qualunque forma abbia la richiesta.\n\nHome Assistant ha smesso di chiederli. I sensori ora risultano non disponibili anziché sconosciuti, ed è la differenza corretta: una lettura non è in ritardo, semplicemente non esiste. Puoi disattivarli su questo dispositivo; non si perde nulla e vengono solo nascosti.\n\nTutto il resto non è interessato: accensione, modalità, temperatura, ventola e flap sono normali comandi e non usano questo canale. Funziona ancora anche una sorgente di temperatura interna impostata nelle opzioni dell'integrazione: viaggia nella stessa richiesta, che per questo continua a essere inviata.\n\nRicaricare l'integrazione fa riprovare, nel caso fosse un problema temporaneo."
     },
+    "service_data_refused": {
+      "title": "{device_name} continua a rifiutare i dati di funzionamento",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Disattivare i dati di funzionamento di {device_name}?",
+            "description": "Questa unità rifiuta di continuo le richieste di dati di funzionamento, e ogni richiesta rifiutata tiene attivo il suo blocco di scrittura: chiedere ancora prolunga solo il problema. Home Assistant ora chiede una sola volta all'ora.\n\nPer smettere del tutto di chiedere, conferma questa riparazione: l'integrazione si ricarica con i dati di funzionamento disattivati per questa unità. Il prezzo da pagare: i sensori diagnostici alimentati da quella richiesta (frequenza del compressore, corrente di esercizio, temperatura del gas caldo, posizione della valvola EEV e temperature delle batterie) non si aggiornano più, e una sorgente di temperatura interna impostata nelle opzioni dell'integrazione non viene più passata all'unità, perché entrambe richiedono i dati di funzionamento. Tutto il resto non cambia. Puoi riattivarli con «Richiedi i dati di funzionamento» nelle opzioni dell'integrazione.\n\nSe lasci questa riparazione com'è, spegnere e riaccendere l'unità — un minuto senza alimentazione — elimina il blocco. Home Assistant riprende poi da solo i dati di funzionamento e la riparazione scompare."
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} non accetta una temperatura ambiente",
       "description": "Questa unità non riporta alcuna temperatura ambiente e ignora quella che le viene inviata, quindi la sorgente di temperatura interna impostata nelle opzioni di questa integrazione non ha effetto e per essa non viene inviato nulla. Puoi rimuovere la sorgente nelle opzioni; questo messaggio scompare dopo il ricaricamento dell'integrazione."
@@ -87,11 +98,13 @@
         "description": "Qui sotto trovi le opzioni che puoi modificare per questo climatizzatore.",
         "data": {
           "availability_retry_limit": "Limite di tentativi",
-          "firmware_update_check": "Verifica aggiornamenti del firmware"
+          "firmware_update_check": "Verifica aggiornamenti del firmware",
+          "service_data_requests": "Richiedi i dati di funzionamento"
         },
         "data_description": {
           "availability_retry_limit": "Numero di interrogazioni consecutive fallite prima che il climatizzatore venga segnato come non disponibile. Il minimo di tre corrisponde a circa tre minuti con un intervallo di interrogazione di 60 secondi, sufficiente per superare la riassociazione WiFi oraria del modulo. Aumentalo in caso di collegamento debole.",
-          "firmware_update_check": "Aggiunge un'entità di aggiornamento del firmware che confronta la versione del modulo con quella del server del produttore. È l'unica connessione a Internet in uscita che l'integrazione effettua: lasciala disattivata per restare completamente in locale."
+          "firmware_update_check": "Aggiunge un'entità di aggiornamento del firmware che confronta la versione del modulo con quella del server del produttore. È l'unica connessione a Internet in uscita che l'integrazione effettua: lasciala disattivata per restare completamente in locale.",
+          "service_data_requests": "Disattivato: nessuna richiesta di dati di funzionamento viene inviata a questa unità. I sensori diagnostici e la sorgente di temperatura interna ne hanno bisogno."
         },
         "title": "Opzioni WF-RAC",
         "sections": {
@@ -100,12 +113,16 @@
             "description": "Passa all'unità una temperatura misurata nella stanza, al posto di quella che legge alla propria griglia di ripresa dell'aria.",
             "data": {
               "external_temperature_source": "Sensore",
+              "external_temperature_fallback_source": "Sensore di riserva",
+              "external_temperature_fallback_offset": "Scostamento sensore di riserva",
               "overshoot_cool": "Superamento in raffrescamento",
               "overshoot_dry": "Superamento in deumidificazione",
               "overshoot_heat": "Superamento in riscaldamento"
             },
             "data_description": {
               "external_temperature_source": "L'unità regola in base a questo sensore. Lascialo vuoto per rimettere l'unità sul proprio sensore. Gli stati non disponibile o sconosciuto hanno lo stesso effetto al frame successivo. In modalità riscaldamento la maggior parte delle unità aggiunge da sola 2 °C all'impostazione, cosa che un sensore posto nella stanza rende visibile: il README spiega come disattivarlo sull'unità.",
+              "external_temperature_fallback_source": "Usato finché il sensore principale non è disponibile o è sconosciuto. Senza di esso l'unità torna al proprio sensore. Ha effetto solo con un sensore principale impostato.",
+              "external_temperature_fallback_offset": "Sommato alla lettura del sensore di riserva prima che l'unità la riceva, per un sensore che legge più alto o più basso del principale. Nessun effetto senza sensore di riserva.",
               "overshoot_cool": "Di quanto la stanza supera la tua impostazione prima che l'unità si fermi. Se imposti 22 °C e la stanza si assesta a 21,5 °C, inserisci 0,5. Parte da 0,5 perché è ciò che serve alle unità misurate finora: controlla dove si assesta la tua stanza e regola. Se invece si ferma troppo presto e la stanza non diventa mai abbastanza fredda, inserisci un numero negativo. Il quarto di grado è il passo più fine che l'unità riceve. Vale solo in modalità raffrescamento: la deumidificazione ha un campo proprio e in automatico all'unità viene passata la tua lettura senza correzione.",
               "overshoot_dry": "Lo stesso per la deumidificazione, che raffredda anch'essa e usa lo stesso segno. Parte da 0: l'unica unità misurata in questa modalità si è assestata sull'impostazione, con una banda più ampia rispetto al raffrescamento. Se la tua la supera, imposta un valore, lascia assestare la stanza e inserisci di quanto è andata oltre.",
               "overshoot_heat": "Lo stesso per il riscaldamento, e solo in modalità riscaldamento: positivo se la stanza finisce sopra la tua impostazione, negativo se si ferma sotto."
@@ -287,6 +304,9 @@
       "indoor_coil_outlet_raw": {
         "name": "Temperatura di uscita della batteria interna (grezza)"
       },
+      "outdoor_coil_temp": {
+        "name": "Temperatura della batteria esterna"
+      },
       "outdoor_coil_raw": {
         "name": "Temperatura della batteria esterna (grezza)"
       },
@@ -301,6 +321,15 @@
       },
       "research_data": {
         "name": "Dati di ricerca"
+      },
+      "defrost_count": {
+        "name": "Cicli di sbrinamento"
+      },
+      "last_defrost_duration": {
+        "name": "Durata dell'ultimo sbrinamento"
+      },
+      "last_defrost": {
+        "name": "Ultimo sbrinamento"
       }
     },
     "update": {

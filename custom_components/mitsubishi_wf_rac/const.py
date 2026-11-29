@@ -55,6 +55,12 @@ STATUS_REQUEST_ECHO = "echo"
 STATUS_REQUEST_STOPPED = "stopped"
 STATUS_REQUEST_STOPPED_LEGACY = "silent"
 
+# Option, on unless set to False: whether operation data is requested from
+# this unit at all. Off sends no such request, which also hands the unit back
+# to its own room sensor. Separate from the stopped request mode, which is
+# learned from the unit rather than chosen.
+CONF_SERVICE_DATA_REQUESTS = "service_data_requests"
+
 # Superseded by CONF_STATUS_REQUEST_MODE and read only to carry entries written
 # by 2026.9.9-beta2..beta6 forward. True there means what "echo" means now.
 CONF_CARRY_POWER_STATE = "carry_power_state"
@@ -84,6 +90,7 @@ ATTR_INDOOR_COIL_TEMP = "indoor_coil_temp"
 ATTR_INDOOR_COIL_OUTLET_TEMP = "indoor_coil_outlet_temp"
 ATTR_INDOOR_COIL_RAW = "indoor_coil_raw"
 ATTR_INDOOR_COIL_OUTLET_RAW = "indoor_coil_outlet_raw"
+ATTR_OUTDOOR_COIL_TEMP = "outdoor_coil_temp"
 ATTR_OUTDOOR_COIL_RAW = "outdoor_coil_raw"
 ATTR_DISCHARGE_SUPERHEAT_RAW = "discharge_superheat_raw"
 ATTR_PROTECTION_RAW = "protection_raw"
@@ -103,6 +110,7 @@ SERVICE_DATA_SENSOR_TYPES = (
     ATTR_INDOOR_COIL_OUTLET_TEMP,
     ATTR_INDOOR_COIL_RAW,
     ATTR_INDOOR_COIL_OUTLET_RAW,
+    ATTR_OUTDOOR_COIL_TEMP,
     ATTR_OUTDOOR_COIL_RAW,
     ATTR_DISCHARGE_SUPERHEAT_RAW,
     ATTR_PROTECTION_RAW,
@@ -112,6 +120,12 @@ SERVICE_DATA_SENSOR_TYPES = (
 # New offset constants
 CONF_INDOOR_OFFSET = "indoor_offset"
 CONF_EXTERNAL_TEMPERATURE_SOURCE = "external_temperature_source"
+CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE = "external_temperature_fallback_source"
+CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET = "external_temperature_fallback_offset"
+# Which of the two configured sources the injected value currently comes from.
+EXTERNAL_TEMPERATURE_SOURCE_MAIN = "main"
+EXTERNAL_TEMPERATURE_SOURCE_FALLBACK = "fallback"
+EXTERNAL_TEMPERATURE_SOURCE_NONE = "none"
 CONF_OUTDOOR_OFFSET = "outdoor_offset"
 CONF_TARGET_OFFSET = "target_offset"
 CONF_TARGET_OFFSET_COOL = "target_offset_cool"

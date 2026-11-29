@@ -21,6 +21,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import ConfigType
 
+from .account_slots import registration_full_issue_id
 from .const import (
     CONF_AIRCO_ID,
     CONF_AVAILABILITY_CHECK,
@@ -41,11 +42,7 @@ from .const import (
     STATUS_REQUEST_STOPPED_LEGACY,
     STATUS_REQUEST_STRICT,
 )
-from .coordinator import (
-    AVAILABILITY_FAILURE_LIMIT_MIN,
-    Device,
-    registration_full_issue_id,
-)
+from .coordinator import AVAILABILITY_FAILURE_LIMIT_MIN, Device
 from .defrost_trace import async_remove_stored_trace
 from .foreign_writers import (
     report_status_request_unsupported,
@@ -57,7 +54,10 @@ from .reduced_status import (
     external_temperature_unsupported_issue_id,
     report_external_temperature_unsupported,
 )
-from .service_data import service_data_unanswered_issue_id
+from .service_data import (
+    service_data_refused_issue_id,
+    service_data_unanswered_issue_id,
+)
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -341,11 +341,23 @@ async def async_setup_entry(
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    if _device.status_request_mode == STATUS_REQUEST_STOPPED:
-        # Raised again here because the repair was not persistent when it was
-        # first raised, and an entry that learned this before the change has
-        # none to show after its restart (#416).
-        report_status_request_unsupported(hass, entry.entry_id, _device.device_name)
+    if not _device.service_data_enabled:
+        ir.async_delete_issue(
+            hass, DOMAIN, service_data_refused_issue_id(entry.entry_id)
+        )
+    if (
+        _device.status_request_mode == STATUS_REQUEST_STOPPED
+        or not _device.service_data_enabled
+    ):
+        if _device.status_request_mode == STATUS_REQUEST_STOPPED and (
+            _device.service_data_enabled
+        ):
+            # Raised again here because the repair was not persistent when it
+            # was first raised, and an entry that learned this before the
+            # change has none to show after its restart (#416). Not for a unit
+            # the user switched off: the repair's wording is about the unit
+            # changing its own settings.
+            report_status_request_unsupported(hass, entry.entry_id, _device.device_name)
         if _device.external_temperature.source_configured:
             # The previous run may have left the source's last value standing
             # at the unit, and a blocked feed never sends it again. Once per
@@ -480,6 +492,7 @@ async def async_remove_entry(
     ir.async_delete_issue(
         hass, DOMAIN, service_data_unanswered_issue_id(entry.entry_id)
     )
+    ir.async_delete_issue(hass, DOMAIN, service_data_refused_issue_id(entry.entry_id))
     ir.async_delete_issue(
         hass, DOMAIN, external_temperature_unsupported_issue_id(entry.entry_id)
     )

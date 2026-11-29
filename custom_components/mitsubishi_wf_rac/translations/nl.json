@@ -129,6 +129,17 @@
       "title": "Bedrijfsdata zijn niet beschikbaar van {device_name}",
       "description": "De diagnostische sensoren voor compressor, stroom, temperaturen en EEV-stand worden eens per minuut met een extra verzoek uitgelezen. Dit apparaat accepteert dat verzoek en beantwoordt het, maar heeft er nog nooit ook maar één segment in teruggegeven — die sensoren zouden dus nooit een waarde tonen, hoe het verzoek er ook uitziet.\n\nHome Assistant is gestopt met vragen. De sensoren melden nu niet beschikbaar in plaats van onbekend, en dat is het eerlijke verschil: een meting is niet te laat, er is er geen. U kunt ze op dit apparaat uitschakelen; er gaat niets verloren en het haalt ze uit beeld.\n\nAl het overige blijft ongemoeid — aan/uit, modus, temperatuur, ventilator en lamellen zijn gewone commando's en gebruiken dit kanaal niet. Een in de opties ingestelde bron voor de binnentemperatuur blijft ook werken: die reist op hetzelfde verzoek mee, dat daarvoor nog steeds verstuurd wordt.\n\nDe integratie herladen laat het opnieuw proberen, voor het geval dit tijdelijk was."
     },
+    "service_data_refused": {
+      "title": "{device_name} weigert steeds verzoeken om bedrijfsdata",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bedrijfsdata voor {device_name} uitschakelen?",
+            "description": "Dit apparaat weigert steeds verzoeken om bedrijfsdata, en elk geweigerd verzoek houdt zijn schrijfvergrendeling gaande, dus opnieuw vragen verlengt het probleem alleen maar. Home Assistant vraagt nu nog maar één keer per uur.\n\nOm helemaal te stoppen met vragen, bevestigt u deze reparatie: de integratie laadt opnieuw met bedrijfsdata uitgeschakeld voor dit apparaat. Wat dat kost: de diagnostische sensoren die door dat verzoek gevoed worden (compressorfrequentie, bedrijfsstroom, heetgastemperatuur, EEV-stand en de warmtewisselaartemperaturen) worden niet meer bijgewerkt, en een in de opties van de integratie ingestelde bron voor de binnentemperatuur wordt niet meer aan het apparaat doorgegeven, want beide hebben bedrijfsdata nodig. Al het overige blijft ongemoeid. Met „Bedrijfsdata opvragen” in de opties van de integratie schakelt u het weer in.\n\nLaat u deze reparatie met rust, dan heft het een minuut spanningsloos maken van het apparaat de vergrendeling op. Home Assistant pakt de bedrijfsdata dan zelf weer op en de reparatie verdwijnt."
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} accepteert geen kamertemperatuur",
       "description": "Dit toestel meldt geen kamertemperatuur en negeert een temperatuur die het wordt toegestuurd. De in de opties van deze integratie ingestelde binnentemperatuurbron heeft daarom geen effect en er wordt niets voor verstuurd. U kunt de bron in de opties verwijderen; deze melding verdwijnt zodra de integratie opnieuw is geladen."
@@ -140,11 +151,13 @@
         "description": "Hieronder zijn instellingen die je kan aanpassen voor deze airco.",
         "data": {
           "availability_retry_limit": "Herhaallimiet",
-          "firmware_update_check": "Controleren op firmware-updates"
+          "firmware_update_check": "Controleren op firmware-updates",
+          "service_data_requests": "Bedrijfsdata opvragen"
         },
         "data_description": {
           "availability_retry_limit": "Opeenvolgende mislukte pollings voordat de airco als niet beschikbaar wordt gemarkeerd. Het minimum van drie is bij een pollinginterval van 60 s ongeveer drie minuten — genoeg om de uurlijkse wifi-herverbinding van de module te overbruggen. Verhoog het bij een zwakke verbinding.",
-          "firmware_update_check": "Maakt een Firmware-update-entiteit die de versie van de module vergelijkt met de server van de fabrikant. Dit is de enige uitgaande internetverbinding van de integratie — laat hem uit om volledig lokaal te blijven."
+          "firmware_update_check": "Maakt een Firmware-update-entiteit die de versie van de module vergelijkt met de server van de fabrikant. Dit is de enige uitgaande internetverbinding van de integratie — laat hem uit om volledig lokaal te blijven.",
+          "service_data_requests": "Uit: er worden geen verzoeken om bedrijfsdata naar dit apparaat gestuurd. De diagnostische sensoren en de bron voor de binnentemperatuur hebben ze nodig."
         },
         "title": "WF-RAC opties",
         "sections": {
@@ -153,12 +166,16 @@
             "description": "Geeft de airco een kamertemperatuur die gemeten is waar het je om gaat, in plaats van die bij zijn eigen aanzuigrooster.",
             "data": {
               "external_temperature_source": "Sensor",
+              "external_temperature_fallback_source": "Reservesensor",
+              "external_temperature_fallback_offset": "Offset reservesensor",
               "overshoot_cool": "Overshoot koelen",
               "overshoot_dry": "Overshoot drogen",
               "overshoot_heat": "Overshoot verwarmen"
             },
             "data_description": {
               "external_temperature_source": "De airco regelt op deze sensor. Laat leeg om hem terug te zetten op zijn eigen sensor; bij 'unavailable' of 'unknown' gebeurt hetzelfde bij het volgende frame. Bij verwarmen telt de meeste airco's uit zichzelf 2 °C bij de instelling op — een sensor in de kamer maakt dat zichtbaar; hoe je dat op het toestel uitschakelt staat in de README.",
+              "external_temperature_fallback_source": "Wordt gebruikt zolang de hoofdsensor 'unavailable' of 'unknown' is. Zonder reservesensor gaat de airco dan terug naar zijn eigen sensor. Werkt alleen met een hoofdsensor.",
+              "external_temperature_fallback_offset": "Wordt bij de meting van de reservesensor opgeteld voordat de airco die krijgt, voor een sensor die hoger of lager meet dan de hoofdsensor. Zonder reservesensor zonder effect.",
               "overshoot_cool": "Hoe ver de kamer voorbij je instelling gaat voordat de airco stopt. Ingesteld op 22 °C, kamer blijft op 21,5 °C staan: vul 0,5 in. Begint op 0,5, want dat is wat de tot nu toe gemeten toestellen nodig hebben — kijk waar jouw kamer uitkomt en pas aan. Blijft hij er juist boven en wordt het nooit koud genoeg, vul dan een negatief getal in. Geldt alleen bij koelen — drogen heeft een eigen veld, en in automatisch krijgt de airco je meting ongewijzigd.",
               "overshoot_dry": "Hetzelfde voor drogen, dat ook koelt en dus hetzelfde teken heeft. Begint op 0: het enige tot nu toe gemeten toestel kwam in deze stand precies op zijn instelling uit, met een bredere band dan bij koelen. Gaat jouw kamer eroverheen, stel dan een doel in, laat de kamer tot rust komen en vul in hoever hij eroverheen ging.",
               "overshoot_heat": "Hetzelfde voor verwarmen: positief als de kamer boven je instelling uitkomt, negatief als hij eronder blijft."
@@ -404,6 +421,9 @@
       "indoor_coil_outlet_raw": {
         "name": "Binnenunit warmtewisselaar uitlaattemperatuur (onbewerkt)"
       },
+      "outdoor_coil_temp": {
+        "name": "Buitenunit warmtewisselaar temperatuur"
+      },
       "outdoor_coil_raw": {
         "name": "Buitenunit warmtewisselaar temperatuur (onbewerkt)"
       },
@@ -418,6 +438,15 @@
       },
       "research_data": {
         "name": "Onderzoeksgegevens"
+      },
+      "defrost_count": {
+        "name": "Ontdooicycli"
+      },
+      "last_defrost_duration": {
+        "name": "Duur laatste ontdooiing"
+      },
+      "last_defrost": {
+        "name": "Laatste ontdooiing"
       }
     },
     "binary_sensor": {

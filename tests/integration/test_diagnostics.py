@@ -55,9 +55,9 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
     device._account_expires = 1_725_000_000  # pylint: disable=protected-access
     device._led_status = 1  # pylint: disable=protected-access
     device._auto_heating = 0  # pylint: disable=protected-access
-    device._wireless_firmware_ver = "105"  # pylint: disable=protected-access
-    device._latest_wireless_firmware_ver = "106"  # pylint: disable=protected-access
-    device._firmware_update_available = True  # pylint: disable=protected-access
+    device.firmware_check.wireless_version = "105"  # pylint: disable=protected-access
+    device.firmware_check.latest_wireless_version = "106"  # pylint: disable=protected-access
+    device.firmware_check.update_available = True  # pylint: disable=protected-access
     device._airco = Aircon(  # pylint: disable=protected-access
         ModelNrRaw=3,
         HomeLeaveModeForCooling=HomeLeaveModeSetting(18.0, 20.0, 2),
@@ -98,6 +98,12 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
         "port": 51443,
     }
     assert diagnostics["config_entry"]["version"] == 5
+    assert diagnostics["service_data_breaker"] == {
+        "pause_level": 0,
+        "paused_until": None,
+        "consecutive_refusals": 0,
+        "override_released": False,
+    }
     trace = diagnostics["defrost_trace"]
     assert trace["episodes_detected"] == 1
     assert trace["episodes"][0][0]["airconStat"] == "QUJD"

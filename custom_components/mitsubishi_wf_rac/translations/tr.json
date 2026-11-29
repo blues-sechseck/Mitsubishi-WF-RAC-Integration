@@ -76,6 +76,17 @@
       "title": "{device_name} cihazından çalışma verileri alınamıyor",
       "description": "Kompresör, akım, sıcaklıklar ve EEV konumuna ait tanılama sensörleri, dakikada bir ek bir istekle okunur. Bu cihaz isteği kabul eder ve yanıtlar, ancak içinde henüz tek bir bölüm bile döndürmedi - dolayısıyla isteğin nasıl göründüğünden bağımsız olarak bu sensörler hiçbir zaman bir değer göstermeyecekti.\n\nHome Assistant artık sormuyor. Sensörler \"bilinmiyor\" yerine \"kullanılamıyor\" gösteriyor; dürüst fark da bu: okuma gecikmiş değil, hiç yok. Bunları bu cihazda devre dışı bırakabilirsiniz; hiçbir şey kaybolmaz, yalnızca görünümden kalkarlar.\n\nGeri kalan her şey etkilenmez - güç, mod, sıcaklık, fan ve lameller sıradan komutlardır ve bu kanalı kullanmaz. Entegrasyon seçeneklerinde ayarlanan iç sıcaklık kaynağı da çalışmaya devam eder: aynı istekle taşınır ve bunun için istek hâlâ gönderilir.\n\nGeçici bir durumsa diye entegrasyonu yeniden yüklemek yeniden denemesini sağlar."
     },
+    "service_data_refused": {
+      "title": "{device_name} çalışma verisi isteklerini reddetmeyi sürdürüyor",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{device_name} için çalışma verileri kapatılsın mı?",
+            "description": "Bu cihaz çalışma verisi isteklerini reddetmeyi sürdürüyor ve reddedilen her istek yazma kilidini uzatıyor; bu yüzden yeniden sormak sorunu yalnızca uzatır. Home Assistant artık saatte yalnızca bir kez soruyor.\n\nHiç sormamak için bu onarımı gönderin: entegrasyon yeniden yüklenir ve bu cihaz için çalışma verileri kapatılır. Bunun bedeli: bu istekle beslenen tanılama sensörleri (kompresör frekansı, çalışma akımı, sıcak gaz sıcaklığı, EEV konumu ve eşanjör sıcaklıkları) artık güncellenmez ve entegrasyon seçeneklerinde ayarlanan bir iç sıcaklık kaynağı cihaza artık iletilmez, çünkü ikisi de çalışma verisine ihtiyaç duyar. Geri kalan her şey etkilenmez. Entegrasyon seçeneklerindeki “Çalışma verilerini iste” ile yeniden açabilirsiniz.\n\nBu onarıma dokunmazsanız, cihazın bir dakika elektriğini kesmek kilidi çözer. Home Assistant çalışma verilerini sonra kendiliğinden yeniden alır ve onarım kalkar."
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} oda sıcaklığını kabul etmiyor",
       "description": "Bu cihaz oda sıcaklığı bildirmiyor ve kendisine gönderileni yok sayıyor; bu yüzden bu entegrasyonun seçeneklerinde ayarlanan iç sıcaklık kaynağının etkisi yok ve bunun için hiçbir şey gönderilmiyor. Kaynağı seçeneklerden kaldırabilirsiniz; entegrasyon yeniden yüklendiğinde bu mesaj kaybolur."
@@ -87,11 +98,13 @@
         "description": "Aşağıda bu klima için değiştirebileceğiniz seçenekler yer alıyor.",
         "data": {
           "availability_retry_limit": "Yeniden deneme sınırı",
-          "firmware_update_check": "Ürün yazılımı güncellemelerini denetle"
+          "firmware_update_check": "Ürün yazılımı güncellemelerini denetle",
+          "service_data_requests": "Çalışma verilerini iste"
         },
         "data_description": {
           "availability_retry_limit": "Klima kullanılamıyor olarak işaretlenmeden önceki art arda başarısız sorgu sayısı. Üç olan en düşük değer, 60 saniyelik sorgu aralığında yaklaşık üç dakikadır - modülün saatlik Wi-Fi yeniden bağlanmasını atlatmaya yeter. Zayıf bağlantıda artırın.",
-          "firmware_update_check": "Modülün sürümünü üreticinin sunucusuyla karşılaştıran bir Ürün yazılımı güncellemesi varlığı ekler. Entegrasyonun yaptığı tek giden internet bağlantısı budur - tamamen yerel kalmak için kapalı bırakın."
+          "firmware_update_check": "Modülün sürümünü üreticinin sunucusuyla karşılaştıran bir Ürün yazılımı güncellemesi varlığı ekler. Entegrasyonun yaptığı tek giden internet bağlantısı budur - tamamen yerel kalmak için kapalı bırakın.",
+          "service_data_requests": "Kapalı: bu cihaza çalışma verisi isteği gönderilmez. Tanılama sensörleri ve iç sıcaklık kaynağı bunlara ihtiyaç duyar."
         },
         "title": "WF-RAC seçenekleri",
         "sections": {
@@ -100,12 +113,16 @@
             "description": "Cihaza, kendi dönüş havası ızgarasında okuduğu sıcaklık yerine odada ölçülen bir oda sıcaklığı verir.",
             "data": {
               "external_temperature_source": "Sensör",
+              "external_temperature_fallback_source": "Yedek sensör",
+              "external_temperature_fallback_offset": "Yedek sensör sapması",
               "overshoot_cool": "Soğutma aşımı",
               "overshoot_dry": "Nem alma aşımı",
               "overshoot_heat": "Isıtma aşımı"
             },
             "data_description": {
               "external_temperature_source": "Cihaz bu sensöre göre düzenleme yapar. Cihazı kendi sensörüne geri vermek için boş bırakın. Kullanılamıyor veya bilinmiyor durumları bir sonraki çerçevede aynı etkiyi yapar. Isıtma modunda çoğu cihaz ayara kendiliğinden 2 °C ekler; odadaki bir sensör bunu görünür kılar - bunun cihazda nasıl kapatılacağı README dosyasında anlatılıyor.",
+              "external_temperature_fallback_source": "Ana sensör kullanılamıyor veya bilinmiyor durumundayken kullanılır. Ayarlanmazsa cihaz o sırada kendi sensörüne döner. Yalnızca bir ana sensör ayarlıysa etkilidir.",
+              "external_temperature_fallback_offset": "Cihaza verilmeden önce yedek sensörün okumasına eklenir; ana sensörden yüksek veya düşük ölçen bir sensör için. Yedek sensör yoksa etkisi yoktur.",
               "overshoot_cool": "Cihaz durmadan önce odanın ayarınızı ne kadar aştığı. 22 °C ayarlarsanız ve oda 21,5 °C'de dengeleniyorsa 0,5 girin. 0,5 ile başlar, çünkü şimdiye kadar ölçülen cihazların ihtiyacı budur - kendi odanızın nerede dengelendiğine bakın ve ayarlayın. Bunun yerine oda yetersiz kalıyor ve yeterince soğumuyorsa negatif bir sayı girin. Çeyrek derece, cihaza ulaşan en küçük adımdır. Yalnızca soğutma modunda geçerlidir - nem almanın kendi alanı var ve otomatikte cihaza değeriniz düzeltilmeden verilir.",
               "overshoot_dry": "Nem alma için aynısı; o da soğutur ve aynı işareti taşır. 0 ile açılır: bu modda ölçülen tek cihaz ayarına oturdu, soğutmadakinden daha geniş bir bantla. Sizinki aşıyorsa bir hedef ayarlayın, odanın dengelenmesini bekleyin ve odanın hedefi ne kadar aştığını girin.",
               "overshoot_heat": "Isıtma için aynısı ve yalnızca ısıtma modunda: oda ayarınızın üzerinde sonlanıyorsa pozitif, altında kalıyorsa negatif."
@@ -287,6 +304,9 @@
       "indoor_coil_outlet_raw": {
         "name": "İç eşanjör çıkış sıcaklığı (ham)"
       },
+      "outdoor_coil_temp": {
+        "name": "Dış eşanjör sıcaklığı"
+      },
       "outdoor_coil_raw": {
         "name": "Dış eşanjör sıcaklığı (ham)"
       },
@@ -301,6 +321,15 @@
       },
       "research_data": {
         "name": "Araştırma verileri"
+      },
+      "defrost_count": {
+        "name": "Buz çözme döngüleri"
+      },
+      "last_defrost_duration": {
+        "name": "Son buz çözme süresi"
+      },
+      "last_defrost": {
+        "name": "Son buz çözme"
       }
     },
     "update": {

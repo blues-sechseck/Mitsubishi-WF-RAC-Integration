@@ -76,6 +76,17 @@
       "title": "Dane operacyjne z urządzenia {device_name} są niedostępne",
       "description": "Czujniki diagnostyczne sprężarki, prądu, temperatur i położenia EEV są odczytywane co minutę dodatkowym zapytaniem. To urządzenie przyjmuje to zapytanie i na nie odpowiada, ale nigdy nie zwróciło w nim ani jednego segmentu - te czujniki nie miały więc szans pokazać wartości, niezależnie od tego, jak zapytanie wygląda.\n\nHome Assistant przestał pytać. Czujniki wskazują teraz „niedostępny” zamiast „nieznany” - na tym polega uczciwa różnica: odczyt nie jest spóźniony, jego po prostu nie ma. Możesz je wyłączyć w tym urządzeniu; nic nie przepada, znikają tylko z widoku.\n\nWszystko inne pozostaje bez zmian - zasilanie, tryb, temperatura, wentylator i lamele to zwykłe polecenia i nie korzystają z tego kanału. Źródło temperatury wewnętrznej ustawione w opcjach integracji również nadal działa: jest przenoszone tym samym zapytaniem, które dla niego wciąż jest wysyłane.\n\nPrzeładowanie integracji ponawia próbę, na wypadek gdyby to było chwilowe."
     },
+    "service_data_refused": {
+      "title": "{device_name} wciąż odrzuca zapytania o dane operacyjne",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Wyłączyć dane operacyjne dla urządzenia {device_name}?",
+            "description": "To urządzenie wciąż odrzuca zapytania o dane operacyjne, a każde odrzucone zapytanie przedłuża jego blokadę zapisu, więc ponowne pytanie tylko wydłuża problem. Home Assistant pyta teraz tylko raz na godzinę.\n\nAby przestać pytać całkowicie, zatwierdź tę naprawę: integracja się przeładuje, a dane operacyjne tego urządzenia zostaną wyłączone. Co to kosztuje: czujniki diagnostyczne zasilane tym zapytaniem (częstotliwość sprężarki, prąd roboczy, temperatura gorącego gazu, położenie EEV i temperatury wymienników) przestają się aktualizować, a źródło temperatury wewnętrznej ustawione w opcjach integracji nie jest już przekazywane do urządzenia, bo oba wymagają danych operacyjnych. Wszystko inne pozostaje bez zmian. Można je ponownie włączyć opcją „Pobieraj dane operacyjne” w opcjach integracji.\n\nJeśli zostawisz tę naprawę w spokoju, odłączenie urządzenia od zasilania na minutę znosi blokadę. Home Assistant sam wznawia wtedy dane operacyjne, a naprawa znika."
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} nie przyjmuje temperatury pomieszczenia",
       "description": "To urządzenie nie podaje temperatury pomieszczenia i ignoruje przesłaną mu wartość, więc źródło temperatury wewnętrznej ustawione w opcjach tej integracji nie ma żadnego skutku i nic nie jest do niego wysyłane. Możesz usunąć źródło w opcjach; ten komunikat zniknie po przeładowaniu integracji."
@@ -87,11 +98,13 @@
         "description": "Poniżej znajdują się opcje, które możesz zmienić dla tego klimatyzatora.",
         "data": {
           "availability_retry_limit": "Limit ponowień",
-          "firmware_update_check": "Sprawdzaj aktualizacje firmware'u"
+          "firmware_update_check": "Sprawdzaj aktualizacje firmware'u",
+          "service_data_requests": "Pobieraj dane operacyjne"
         },
         "data_description": {
           "availability_retry_limit": "Liczba kolejnych nieudanych odpytań, po której klimatyzator zostaje oznaczony jako niedostępny. Minimum, czyli trzy, to około trzech minut przy 60-sekundowym odstępie odpytywania - wystarczy, by przetrwać cogodzinne ponowne łączenie modułu z Wi-Fi. Przy słabym łączu zwiększ tę wartość.",
-          "firmware_update_check": "Dodaje encję aktualizacji firmware'u, która porównuje wersję modułu z serwerem producenta. To jedyne wychodzące połączenie internetowe, jakie nawiązuje integracja - pozostaw wyłączone, aby działać w pełni lokalnie."
+          "firmware_update_check": "Dodaje encję aktualizacji firmware'u, która porównuje wersję modułu z serwerem producenta. To jedyne wychodzące połączenie internetowe, jakie nawiązuje integracja - pozostaw wyłączone, aby działać w pełni lokalnie.",
+          "service_data_requests": "Wyłączone: do tego urządzenia nie są wysyłane zapytania o dane operacyjne. Czujniki diagnostyczne i źródło temperatury wewnętrznej ich potrzebują."
         },
         "title": "Opcje WF-RAC",
         "sections": {
@@ -100,12 +113,16 @@
             "description": "Przekazuje urządzeniu temperaturę zmierzoną w pomieszczeniu zamiast tej, którą odczytuje przy własnej kratce powrotnej.",
             "data": {
               "external_temperature_source": "Czujnik",
+              "external_temperature_fallback_source": "Czujnik zapasowy",
+              "external_temperature_fallback_offset": "Korekta czujnika zapasowego",
               "overshoot_cool": "Przeregulowanie chłodzenia",
               "overshoot_dry": "Przeregulowanie osuszania",
               "overshoot_heat": "Przeregulowanie grzania"
             },
             "data_description": {
               "external_temperature_source": "Urządzenie reguluje według tego czujnika. Pozostaw puste, aby urządzenie wróciło do własnego czujnika. Stany niedostępny lub nieznany robią to samo w następnej ramce. W trybie grzania większość urządzeń sama dodaje 2 °C do nastawy, co czujnik w pomieszczeniu uwidacznia - jak to wyłączyć w urządzeniu, opisuje README.",
+              "external_temperature_fallback_source": "Używany, dopóki główny czujnik jest niedostępny lub nieznany. Bez niego urządzenie wraca wtedy do własnego czujnika. Działa tylko przy ustawionym czujniku głównym.",
+              "external_temperature_fallback_offset": "Dodawana do odczytu czujnika zapasowego, zanim trafi do urządzenia - dla czujnika, który wskazuje więcej lub mniej niż główny. Bez czujnika zapasowego nie ma efektu.",
               "overshoot_cool": "O ile pomieszczenie przekracza Twoją nastawę, zanim urządzenie się zatrzyma. Przy nastawie 22 °C i temperaturze ustalającej się na 21,5 °C wpisz 0,5. Wartość początkowa to 0,5, bo tego potrzebują dotychczas zmierzone urządzenia - sprawdź, gdzie ustala się Twoje pomieszczenie, i dostosuj. Jeśli zamiast tego urządzenie zatrzymuje się za wcześnie i nigdy nie schładza wystarczająco, wpisz liczbę ujemną. Ćwierć stopnia to najmniejszy krok, który dociera do urządzenia. Dotyczy tylko trybu chłodzenia - osuszanie ma własne pole, a w trybie auto urządzenie dostaje Twój odczyt bez korekty.",
               "overshoot_dry": "To samo dla osuszania, które również chłodzi i ma ten sam znak. Zaczyna od 0: jedyne zmierzone w tym trybie urządzenie ustaliło się na nastawie, z szerszym pasmem niż przy chłodzeniu. Jeśli Twoje ją przekracza, ustaw wartość docelową, poczekaj, aż pomieszczenie się ustabilizuje, i wpisz, o ile ją przekroczyło.",
               "overshoot_heat": "To samo dla grzania i tylko w trybie grzania: dodatnie, jeśli pomieszczenie kończy powyżej Twojej nastawy, ujemne, jeśli zatrzymuje się poniżej niej."
@@ -287,6 +304,9 @@
       "indoor_coil_outlet_raw": {
         "name": "Temperatura wylotu wymiennika wewnętrznego (surowa)"
       },
+      "outdoor_coil_temp": {
+        "name": "Temperatura wymiennika zewnętrznego"
+      },
       "outdoor_coil_raw": {
         "name": "Temperatura wymiennika zewnętrznego (surowa)"
       },
@@ -301,6 +321,15 @@
       },
       "research_data": {
         "name": "Dane badawcze"
+      },
+      "defrost_count": {
+        "name": "Cykle odszraniania"
+      },
+      "last_defrost_duration": {
+        "name": "Czas ostatniego odszraniania"
+      },
+      "last_defrost": {
+        "name": "Ostatnie odszranianie"
       }
     },
     "update": {

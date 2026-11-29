@@ -9,7 +9,6 @@ import re
 from typing import Any, Final
 
 from pywfrac import (
-    AIRFLOW_UNKNOWN,
     MIN_TIME_BETWEEN_REQUESTS,
     REQUEST_TIMEOUT,
     SERVICE_DATA_BUDGET,
@@ -22,7 +21,6 @@ from pywfrac import (
     HomeLeaveModeSetting,
     RacParser,
     Repository,
-    WfRacCommandError,
     WfRacConnectionError,
     WfRacError,
     WfRacRegistrationError,
@@ -32,7 +30,6 @@ from pywfrac import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import (
     CONNECTION_NETWORK_MAC,
@@ -42,12 +39,16 @@ from homeassistant.helpers.device_registry import (
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .account_slots import (
+    AccountSlots,
+    registration_full_issue_id,  # noqa: F401  (re-export for existing importers)
+)
+from .command_queue import CommandQueue
 from .const import (
     AC_CERT_FILENAME,
+    CONF_SERVICE_DATA_REQUESTS,
     CONF_STATUS_REQUEST_MODE,
     DOMAIN,
-    HOME_LEAVE_SETPOINT_CEILING,
-    HOME_LEAVE_TEMP_HEAT,
     MIN_TIME_BETWEEN_UPDATES,
     STATUS_REQUEST_ECHO,
     STATUS_REQUEST_STOPPED,
@@ -55,8 +56,9 @@ from .const import (
 )
 from .defrost_trace import DefrostTrace, create_store
 from .external_temperature import ExternalTemperatureFeed
-from .firmware_check import fetch_latest_firmware
+from .firmware_check import FirmwareUpdateCheck
 from .foreign_writers import ForeignWriterWatch
+from .home_leave import HomeLeaveMode
 from .service_data import (
     RESEARCH_CONTEXT,
     SERVICE_DATA_DEPENDS_ON,
@@ -84,20 +86,6 @@ def poll_offset(airco_id: str) -> timedelta:
 SILENT_OPERATION_READBACK_DELAY: Final = 2.0
 SILENT_OPERATION_READBACK_ATTEMPTS: Final = 3
 
-# Commands issued within this window of each other (from any entity) are
-# coalesced into a single set_airco() call instead of being sent as separate
-# requests. The unit expects a full state block per request, so two
-# near-simultaneous separate commands can otherwise overwrite each other
-# instead of merging (e.g. a fan-speed change followed shortly by a
-# temperature change loses the fan change).
-UPDATE_CONSOLIDATION_PERIOD = timedelta(milliseconds=500)
-
-# The manufacturer's getFirmware endpoint is unauthenticated and cheap, but
-# there's no reason to call it on every MIN_TIME_BETWEEN_UPDATES (60s) poll -
-# firmware doesn't change that often. Rate-limit background checks to this
-# interval instead.
-FIRMWARE_CHECK_INTERVAL = timedelta(hours=24)
-
 
 # How far into the past the operation-data request is stamped, and so how much
 # of the 60s lock it gives up. Nearly all of it, because the freed window is
@@ -109,7 +97,7 @@ FIRMWARE_CHECK_INTERVAL = timedelta(hours=24)
 # seconds and the deadline is compared as timestamp >= expires, so a little
 # margin keeps the request holding a lock it can call its own rather than one
 # that has already lapsed as it arrives. NOT applied right after one of our own
-# real commands - see _async_request_service_data, where backdating would cut
+# real commands - see ServiceDataChannel.async_request, where backdating would cut
 # that command's own protection window instead of someone else's lock (same
 # deviceId bypasses the lock check, so the request overwrites our own lease).
 # That guard matters more at this setting than it did at 30s: a request that
@@ -122,10 +110,6 @@ SERVICE_DATA_STAMP_BACKDATE = timedelta(seconds=55)
 # override rides on - so this is the one that answers under every condition:
 # it is per indoor unit and reads a temperature whatever the system is doing,
 # which is why it is also the sensor the README recommends enabling first.
-
-# A refused request costs a full cycle of every operation-data sensor, and
-# these refusals are transient, so one retry is worth the extra request.
-SERVICE_DATA_RETRY_DELAY = timedelta(seconds=5)
 
 # One retry for a user command refused because someone else holds the lock,
 # timed to land just after the lock lapses (see _async_write_lock_delay). Used
@@ -167,15 +151,6 @@ POLL_TIMEOUT = 2 * REQUEST_TIMEOUT + MIN_TIME_BETWEEN_REQUESTS + timedelta(secon
 AVAILABILITY_FAILURE_LIMIT_MIN = 3
 
 
-def registration_full_issue_id(entry_id: str) -> str:
-    """Repair-issue id for a full account table on this entry's airco.
-
-    Shared with async_remove_entry, which clears it when the entry is deleted.
-    An unload leaves it standing: the condition outlives a reload.
-    """
-    return f"too_many_devices_{entry_id}"
-
-
 def _revision(value: Any) -> str:
     """One firmware string of a status answer, or "unknown" where none came."""
     return str(value) if value else "unknown"
@@ -186,20 +161,6 @@ def _firmware_version(section: Any) -> str:
     if not isinstance(section, dict):
         return "unknown"
     return _revision(section.get("firmVer"))
-
-
-def result_code(answer: Any) -> int | None:
-    """The result code of a module answer, or None if it carries none.
-
-    The parsed body arrives as it came, so neither its shape nor the field's
-    type is guaranteed.
-    """
-    if not isinstance(answer, dict):
-        return None
-    try:
-        return int(answer["result"])
-    except (KeyError, TypeError, ValueError):
-        return None
 
 
 class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instance-attributes
@@ -262,15 +223,11 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         self._account_expires: int | None = None
         self._led_status: int | None = None
         self._auto_heating: int | None = None
-        self._firm_type: str | None = None
-        self._wireless_firmware_ver: str | None = None
-        self._latest_wireless_firmware_ver: str | None = None
-        self._firmware_update_available: bool | None = None
-        self._last_firmware_check: datetime | None = None
-        self._firmware_update_check_enabled = firmware_update_check_enabled
+        self.firmware_check = FirmwareUpdateCheck(self, firmware_update_check_enabled)
+        self.account_slots = AccountSlots(self)
         # When we last sent a real (set-bit) command, so an operation-data
         # request within one lock's span of it stamps honestly instead of
-        # trimming that command's lease - see _service_data_stamp_backdate().
+        # trimming that command's lease - see service_data_stamp_backdate().
         self._last_command_at: datetime | None = None
         self.foreign_writers = ForeignWriterWatch(self)
         self.service_data = ServiceDataChannel(self)
@@ -288,10 +245,8 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # snapshot that's stale because another set_airco() is still in
         # flight - see set_airco() below.
         self._send_lock = asyncio.Lock()
-        self._consolidated_params: dict[AirconCommands, Any] = {}
-        self._consolidation_task: asyncio.Task[None] | None = None
-        # _consolidation_task is only the one still taking parameters.
-        self._running_flushes: set[asyncio.Task[None]] = set()
+        self.command_queue = CommandQueue(self)
+        self.home_leave = HomeLeaveMode(self)
 
         super().__init__(
             hass,
@@ -370,6 +325,18 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         """Return the integration-side external temperature override, if any."""
         return self.external_temperature.override
 
+    @property
+    def external_temperature_active_source(self) -> str:
+        """Which source the armed override comes from: main, fallback or none."""
+        return self.external_temperature.active_source
+
+    def set_external_temperature_active_source(self, source: str) -> None:
+        """Record which configured source the armed override comes from."""
+        if source != self.external_temperature.active_source:
+            self.external_temperature.set_active_source(source)
+            # Entities showing it do not wait for the next poll.
+            self.async_update_listeners()
+
     def set_external_temperature_override(self, value: float | None) -> None:
         """Set the integration-side override state.
 
@@ -420,7 +387,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             feed.set_override(None)
         try:
             if (
-                self._status_request_is_allowed()
+                self.status_request_is_allowed()
                 and not self._parser.status_request_carries_state
             ):
                 await self.set_airco(
@@ -431,13 +398,13 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                     },
                     log_failure=False,
                     timestamp_offset=-round(
-                        self._service_data_stamp_backdate().total_seconds()
+                        self.service_data_stamp_backdate().total_seconds()
                     ),
                     is_status_request=True,
                     retry_when_locked=False,
                 )
             else:
-                if not await self._async_read_before_echo():
+                if not await self.async_read_before_echo():
                     return False
                 await self.set_airco({}, log_failure=False, retry_when_locked=False)
         except (WfRacError, KeyError, TypeError, ValueError) as ex:
@@ -484,12 +451,12 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             await self.defrost_trace.async_flush()
         except Exception:  # pylint: disable=broad-except
             _LOGGER.debug("Could not store the defrost trace", exc_info=True)
-        # A flush that has taken its parameters lets go of
-        # _consolidation_task, so that alone leaves nothing to cancel: the
-        # send finishes afterwards and publishes to entities that are gone,
-        # over the one connection the reload needs.
-        self._consolidation_task = None
-        for task in (*self._running_flushes, self.service_data.task):
+        # A flush that has taken its parameters lets go of its pending slot,
+        # so that alone leaves nothing to cancel: the send finishes afterwards
+        # and publishes to entities that are gone, over the one connection the
+        # reload needs.
+        self.command_queue.forget_pending()
+        for task in (*self.command_queue.running_flushes, self.service_data.task):
             if task is None:
                 continue
             task.cancel()
@@ -503,7 +470,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                     self.device_name,
                     exc_info=True,
                 )
-        self._consolidation_task = None
+        self.command_queue.forget_pending()
         self.service_data.forget_task()
         await super().async_shutdown()
 
@@ -565,7 +532,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             # does not send it must not cost the poll that read the state block.
             self._connected_accounts = int(response.get("numOfAccount", -1))
             new_airco = self._parser.translate_bytes(response["airconStat"])
-            self._carry_forward_home_leave_mode(new_airco)
+            self.home_leave.carry_forward(new_airco)
             self.service_data.carry_forward(new_airco)
             self.research_data.note_answer(new_airco)
             self.defrost_trace.record(new_airco, response["airconStat"], "poll")
@@ -601,69 +568,12 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             _LOGGER.debug("[%s] reports firmware %s", self.device_name, firmware)
         self._firmware = firmware
 
-        self._firm_type = response.get("firmType")
-        self._wireless_firmware_ver = (response.get("wireless") or {}).get("firmVer")
-        self._maybe_check_firmware_update()
+        self.firmware_check.record_local(
+            response.get("firmType"), (response.get("wireless") or {}).get("firmVer")
+        )
+        self.firmware_check.maybe_check()
         self.maybe_request_service_data()
         return True
-
-    def _maybe_check_firmware_update(self) -> None:
-        """Kick off a background cloud firmware check if one is due.
-
-        Due is FIRMWARE_CHECK_INTERVAL. Fire-and-forget: the result lands
-        whenever the request completes and reaches entities via
-        async_set_updated_data() in _async_check_firmware_update() below,
-        independent of the regular 60s poll cycle that triggered this check.
-        """
-        # Hard opt-in gate, checked first and unconditionally: this is the
-        # only outbound internet call anywhere in this integration (every
-        # other request stays on the local network) - users who leave the
-        # option off must get zero cloud traffic, not just a less frequent one.
-        if not self._firmware_update_check_enabled:
-            return
-        if not self._firm_type or not self._wireless_firmware_ver:
-            return
-        now = dt_util.utcnow()
-        if (
-            self._last_firmware_check is not None
-            and now - self._last_firmware_check < FIRMWARE_CHECK_INTERVAL
-        ):
-            return
-        self._last_firmware_check = now
-        self.hass.async_create_task(
-            self._async_check_firmware_update(
-                self._firm_type, self._wireless_firmware_ver
-            )
-        )
-
-    async def _async_check_firmware_update(
-        self, firm_type: str, wireless_firmware_ver: str
-    ) -> None:
-        """Compare the locally-reported wireless firmware version.
-
-        Compared against the manufacturer's latest for this firmType.
-        """
-        latest = await fetch_latest_firmware(self.hass, firm_type)
-        if latest is None or latest.get("wireless") is None:
-            return
-
-        try:
-            # Strictly-greater-than only: the module treats a requested
-            # firmVer <= its current one as "nothing to do" and returns 200 OK
-            # without flashing - a `!=` check would misreport that harmless
-            # case as an available downgrade.
-            update_available = int(latest["wireless"]) > int(wireless_firmware_ver)
-        except (TypeError, ValueError):
-            _LOGGER.debug(
-                "Could not compare firmware versions: local=%r latest=%r",
-                wireless_firmware_ver,
-                latest["wireless"],
-            )
-            return
-
-        self._latest_wireless_firmware_ver = latest["wireless"]
-        self._firmware_update_available = update_available
-        self.async_set_updated_data(self._airco)
 
     async def _async_write_lock_delay(self) -> float:
         """Seconds to wait before retrying a write the unit just refused.
@@ -686,7 +596,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             # fresh block has no HomeLeaveMode and no service data in it, and
             # dropping those here would blank the diagnostic sensors for a
             # cycle exactly as an unprompted poll once did.
-            self._carry_forward_home_leave_mode(fresh)
+            self.home_leave.carry_forward(fresh)
             self.service_data.carry_forward(fresh)
             self.defrost_trace.record(fresh, response["airconStat"], "poll")
             self._airco = fresh
@@ -716,6 +626,11 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         return self.foreign_writers.active
 
     @property
+    def status_request_carries_state(self) -> bool:
+        """Return whether the status request is a full command on this module."""
+        return self._parser.status_request_carries_state
+
+    @property
     def status_request_mode(self) -> str:
         """Which shape of operation-data request this unit gets, if any.
 
@@ -724,11 +639,16 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         return self._status_request_mode
 
     @property
+    def service_data_enabled(self) -> bool:
+        """Whether the user lets operation data be requested from this unit."""
+        return bool(self.options.get(CONF_SERVICE_DATA_REQUESTS, True))
+
+    @property
     def service_data_supported(self) -> bool:
         """Whether this unit answers operation-data requests at all."""
         return self.service_data.supported
 
-    def _status_request_is_allowed(self) -> bool:
+    def status_request_is_allowed(self) -> bool:
         """Whether an operation-data request may go out right now.
 
         False on a unit we have given up asking (#329), and false on one that
@@ -740,6 +660,8 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         """
         if self._status_request_mode == STATUS_REQUEST_STOPPED:
             return False
+        if not self.service_data_enabled:
+            return False
         return not self._parser.status_request_carries_state or bool(
             self._airco is not None and self._airco.Operation
         )
@@ -750,7 +672,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         When due, that is - see SERVICE_DATA_MIN_SPACING. Never on a unit with a
         reduced state block: it does not answer, and the request is applied.
         """
-        if self.reduced_status_block:
+        if self.reduced_status_block or not self.service_data_enabled:
             return
         service_data_codes = self._subscribed_service_data_codes()
         research = RESEARCH_CONTEXT in self.async_contexts()
@@ -764,25 +686,33 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             # temperature override or a release still owed, which ride on it
             # without needing an answer.
             return
-        if not self._status_request_is_allowed():
+        if not self.status_request_is_allowed():
             return
         if self.foreign_activity:
             # Skipped entirely rather than deferred: this request would take
             # the write lock for another 60s and is worth far less than
             # leaving the unit controllable from whatever is using it.
             return
+        paused = self.service_data.paused
+        if paused and not self.external_temperature.needs_frame:
+            return
         if not self.service_data.due():
             return
-        regular_codes = self.service_data.select(
-            service_data_codes,
-            self._airco,
-            need_frame=self.external_temperature.needs_frame,
-        )
+        research_codes: tuple[int, ...] = ()
+        if paused:
+            # Only the segment the override rides on: any other code would
+            # renew the write lock of a unit that is refusing them.
+            regular_codes: tuple[int, ...] = (SERVICE_DATA_INDOOR_COIL_RAW,)
+        else:
+            regular_codes = self.service_data.select(
+                service_data_codes,
+                self._airco,
+                need_frame=self.external_temperature.needs_frame,
+            )
         # Research fills the slots the regular codes leave free. Its untested
         # codes go out only when nothing else in the request is unproven, so a
         # refusal has one suspect.
-        research_codes: tuple[int, ...] = ()
-        if research:
+        if research and not paused:
             research_codes = self.research_data.request_codes(
                 SERVICE_DATA_BUDGET - len(regular_codes),
                 allow_untested=not self.service_data.has_unproven(regular_codes),
@@ -800,12 +730,12 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # instead of waiting for them.
         self.service_data.adopt_task(
             self.hass.async_create_background_task(
-                self._async_request_service_data(service_data_codes, research_codes),
+                self.service_data.async_request(service_data_codes, research_codes),
                 name=f"{DOMAIN} service data request {self._airco_id}",
             )
         )
 
-    def _service_data_stamp_backdate(self) -> timedelta:
+    def service_data_stamp_backdate(self) -> timedelta:
         """How far to backdate the next operation-data request's timestamp.
 
         Normally SERVICE_DATA_STAMP_BACKDATE, so the request's write lock runs
@@ -825,7 +755,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             return timedelta(0)
         return SERVICE_DATA_STAMP_BACKDATE
 
-    async def _async_read_before_echo(self) -> bool:
+    async def async_read_before_echo(self) -> bool:
         """Read the unit's state immediately before sending it back.
 
         A carrying request writes every field it contains, so anything changed
@@ -847,140 +777,13 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 ex,
             )
             return False
-        self._carry_forward_home_leave_mode(new_airco)
+        self.home_leave.carry_forward(new_airco)
         self.service_data.carry_forward(new_airco)
         self.defrost_trace.record(new_airco, raw_frame, "poll")
         self._airco = new_airco
         return True
 
-    async def _async_request_service_data(
-        self,
-        service_data_codes: tuple[int, ...],
-        research_codes: tuple[int, ...] = (),
-    ) -> None:
-        """Ask the unit for operation-data segments.
-
-        Offset from the poll and retried once if the unit refuses it (see
-        SERVICE_DATA_REQUEST_OFFSET). Sends directly rather than through
-        async_queue_command() so the refusal is visible here: a queued command
-        is flushed by a detached task that deliberately swallows its errors.
-        """
-        await asyncio.sleep(self.service_data.offset.total_seconds())
-        # What the frame carries depends on the module: no set-bits at all
-        # without the #329 quirk, a full command with it (see
-        # RacParser.status_request_to_byte). Byte 5 goes out either way,
-        # having no set-bit to leave out, which is how an active external
-        # temperature override stays alive between commands - and what makes
-        # this request a write in the strict sense, for which the backdated
-        # timestamp below gives back part of the lock.
-        if (
-            self._parser.status_request_carries_state
-            and not await self._async_read_before_echo()
-        ):
-            return
-        if not self._status_request_is_allowed():
-            # Re-checked after the sleep, not only when the request was
-            # scheduled: the offset is up to half a minute, and the unit going
-            # off inside it is exactly the window this protects.
-            _LOGGER.debug(
-                "Skipping the operation-data request for [%s]: it is either "
-                "not sent to this unit at all, or the unit is off and the "
-                "request would carry that state back to it",
-                self.device_name,
-            )
-            return
-        params = {AirconCommands.ServiceDataStatusRequest: service_data_codes}
-        timestamp_offset = -round(self._service_data_stamp_backdate().total_seconds())
-        # _carry_forward_service_data() moves this whenever a segment arrives,
-        # so comparing it across the request says whether this one was answered
-        # - which the state itself cannot, the previous reading being carried
-        # forward into it.
-        answered_before = self.service_data.last_response
-        regular_codes = tuple(c for c in service_data_codes if c not in research_codes)
-        for attempt in (1, 2):
-            try:
-                await self.set_airco(
-                    params,
-                    log_failure=False,
-                    timestamp_offset=timestamp_offset,
-                    is_status_request=True,
-                    retry_when_locked=False,
-                )
-                if attempt > 1:
-                    _LOGGER.debug("Service data request succeeded on retry")
-                if regular_codes:
-                    self.service_data.note_whether_anything_answered(answered_before)
-                if research_codes and self._airco is not None:
-                    self.research_data.note_answer(self._airco)
-                self.service_data.note_offset_survived()
-                # Notify, but deliberately not through async_set_updated_data():
-                # that resets the refresh timer, and this runs half a cycle
-                # after the poll - every cycle - so it would push the next poll
-                # to 90s and keep doing so, silently turning the documented
-                # 60s cadence into something else. Listeners get the fresh
-                # state (set_airco() has already stored it) without the
-                # schedule moving.
-                self.async_update_listeners()
-                # Not an else block: the two handlers below are what decide
-                # whether the loop runs again, and splitting the success path
-                # away from them would put that decision in two places.
-                return  # noqa: TRY300
-            except WfRacWriteRefusedError as ex:  # noqa: PERF203
-                # The unit's answer to a code it does not know - or a foreign
-                # write lock, which the refusal limits allow for.
-                if research_codes:
-                    self.research_data.note_refused(research_codes)
-                self.service_data.note_refused(regular_codes)
-                # Someone else may hold the write lock. Unlike a user command
-                # this is not worth contesting: give the cycle up immediately
-                # rather than retrying into a lock we would only be renewing
-                # for ourselves if we won it. set_airco()'s own wait-and-retry
-                # is off for this call (retry_when_locked=False), or the
-                # refusal would arrive here already contested.
-                _LOGGER.debug(
-                    "Service data request declined for [%s], skipping this cycle: %s",
-                    self.device_name,
-                    ex,
-                )
-                return
-            except WfRacCommandError as ex:
-                if attempt == 1:
-                    # A refusal here is the module saying the request came too
-                    # close to something else, which is exactly what the offset
-                    # is for - so widen it, whether or not the retry gets
-                    # through.
-                    self.service_data.widen_offset()
-                    _LOGGER.debug("Service data request refused (%s); retrying", ex)
-                    await asyncio.sleep(SERVICE_DATA_RETRY_DELAY.total_seconds())
-                    continue
-                # Debug, not a warning: the module refuses these requests
-                # transiently and a single skipped cycle changes nothing the
-                # user can see - the values survive their expiry. The
-                # warning belongs where they actually expire, see
-                # _note_service_data_expired().
-                _LOGGER.debug(
-                    "Service data request refused twice, skipping this cycle "
-                    "for [%s]: %s",
-                    self.device_name,
-                    ex,
-                )
-            except (WfRacError, KeyError, TypeError, ValueError) as ex:
-                # Unreachable or unparseable: the poll itself reports that, and
-                # this request is an optional extra on top of it. Still logged:
-                # with an external temperature source this request is what
-                # carries the override, and a lost one shows up only as the
-                # unit falling back to its own sensor.
-                _LOGGER.debug(
-                    "Service data request failed for [%s], skipping this cycle: %s: %s",
-                    self.device_name,
-                    type(ex.__cause__ or ex).__name__,
-                    ex,
-                )
-                return
-        # Entities keep their previous operation-data values on a skipped cycle
-        # (see _carry_forward_service_data), so there is nothing to push here.
-
-    def _reduced_status_error(self) -> HomeAssistantError:
+    def reduced_status_error(self) -> HomeAssistantError:
         """The refusal for an operation-data request on a reduced unit."""
         return HomeAssistantError(
             translation_domain=DOMAIN,
@@ -998,7 +801,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         unit over the bus after the module has already answered.
         """
         if self.reduced_status_block:
-            raise self._reduced_status_error()
+            raise self.reduced_status_error()
         async with self._silent_operation_lock:
             task = self.service_data.task
             if task is not None and not task.done():
@@ -1009,7 +812,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                     translation_key="status_request_not_sent",
                     translation_placeholders={"device": self.device_name},
                 )
-            if not self._status_request_is_allowed():
+            if not self.status_request_is_allowed():
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
                     translation_key="silent_operation_unit_off",
@@ -1017,7 +820,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 )
             if (
                 self._parser.status_request_carries_state
-                and not await self._async_read_before_echo()
+                and not await self.async_read_before_echo()
             ):
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
@@ -1075,41 +878,12 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             )
 
     async def delete_account(self) -> dict[str, Any] | None:
-        """Delete account (operator id) from the airco.
-
-        None means the slot was not released - the request failed, or the
-        answer did not confirm it. Nothing but a result code of 0 does: the
-        refusal, the rate limit and the module's internal error all leave the
-        slot where it was.
-        """
-        try:
-            result = await self._api.del_account_info(self._airco_id)
-        except (WfRacError, KeyError, TypeError):
-            _LOGGER.warning("Could not delete account from airco %s", self._airco_id)
-            return None
-        if result_code(result) != 0:
-            return None
-        return result
+        """Delete account (operator id) from the airco."""
+        return await self.account_slots.delete()
 
     async def add_account(self) -> dict[str, Any] | None:
         """Add account (operator id) from the airco."""
-        try:
-            result = await self._api.update_account_info(
-                self._airco_id, self.hass.config.time_zone
-            )
-        except (WfRacError, KeyError, TypeError):
-            _LOGGER.debug("Could not add account from airco %s", self._airco_id)
-            return None
-
-        # Here result:2 means the account table is full, and nothing frees a
-        # slot but the official app - a standing condition for Repairs, ended
-        # by a registration that went through and by nothing else.
-        code = result_code(result)
-        if code == 2:
-            self._report_registration_full()
-        elif code == 0:
-            self._clear_registration_full_issue()
-        return result
+        return await self.account_slots.add()
 
     def adopt_status_request_mode(self, mode: str) -> None:
         """Switch the shape of the status request and write the choice down.
@@ -1129,22 +903,6 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         entry = self.config_entry
         self.hass.config_entries.async_update_entry(
             entry, data={**entry.data, CONF_STATUS_REQUEST_MODE: mode}
-        )
-
-    def _report_registration_full(self) -> None:
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            registration_full_issue_id(self.entry_id),
-            is_fixable=False,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key="too_many_devices",
-            translation_placeholders={"device_name": self.device_name},
-        )
-
-    def _clear_registration_full_issue(self) -> None:
-        ir.async_delete_issue(
-            self.hass, DOMAIN, registration_full_issue_id(self.entry_id)
         )
 
     def _build_command(self, params: dict[AirconCommands, Any]) -> AirconStat:
@@ -1301,7 +1059,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 )
                 confirmed = True
                 new_airco = self._parser.translate_bytes(response)
-                self._carry_forward_home_leave_mode(new_airco)
+                self.home_leave.carry_forward(new_airco)
                 self.service_data.carry_forward(new_airco)
                 self.defrost_trace.record(
                     new_airco,
@@ -1310,7 +1068,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 )
                 self._airco = new_airco
                 # An accepted write proves the account is registered.
-                self._clear_registration_full_issue()
+                self.account_slots.clear_registration_full_issue()
                 # Our own write is not a foreign one: move the expectation to
                 # what the unit reports back, or the next poll would read this
                 # command as somebody else's (see _note_unexpected_settings).
@@ -1355,208 +1113,28 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
     async def async_queue_command(self, params: dict[AirconCommands, Any]) -> None:
         """Queue an airco command, coalescing calls made close together.
 
-        Calls within UPDATE_CONSOLIDATION_PERIOD become one set_airco(). Every
-        entity uses this rather than set_airco(), so a fan change and a
+        Every entity uses this rather than set_airco(), so a fan change and a
         setpoint change issued together share a request instead of racing.
         """
-        self._consolidated_params.update(params)
-        if (flush := self._consolidation_task) is None:
-            flush = self.hass.async_create_task(self._async_flush_queued_command())
-            self._consolidation_task = flush
-            self._running_flushes.add(flush)
-            flush.add_done_callback(self._flush_done)
-        # Every caller awaits the one flush its parameters ended up in, so a
-        # refusal by the unit reaches the action that caused it instead of
-        # being logged into the void. Not awaited directly because the task is
-        # shared: a caller giving up (a cancelled service call) must not take
-        # the other callers' command down with it.
-        try:
-            await asyncio.wait({flush})
-            flush.result()
-        except asyncio.CancelledError:
-            task = asyncio.current_task()
-            # Our own cancellation must propagate; only the flush being
-            # cancelled at shutdown is turned into an error.
-            if task is not None and task.cancelling():
-                raise
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="command_cancelled",
-                translation_placeholders={"device": self.device_name},
-            ) from None
+        await self.command_queue.queue(params)
 
-    def _flush_done(self, flush: asyncio.Task[None]) -> None:
-        self._running_flushes.discard(flush)
-        # With every caller gone nobody reads the error, which asyncio would
-        # then report as never retrieved.
-        if not flush.cancelled():
-            flush.exception()
-
-    def _carry_forward_home_leave_mode(self, new_airco: Aircon) -> None:
-        """Carry the last known HomeLeaveMode reading forward.
-
-        The unit reports the Tag-248 HomeLeaveMode extension segment exactly
-        once per HomeLeaveModeStatusRequest, then stops: the bridge MCU clears
-        its response cache after handing it to the WiFi side, so the segment is
-        present in a short window's worth of status blocks and absent from every
-        later poll. Observed effect: translate_bytes() builds a fresh Aircon()
-        with both fields back at their None default, which made the diagnostic
-        sensors flash the real value for one update cycle and then revert to
-        unknown. Carry the last known reading forward instead so it survives
-        until the next explicit request or a fresh None response (e.g.
-        reconnect).
-        """
-        if self._airco is None:
-            return
-        if new_airco.HomeLeaveModeForCooling is None:
-            new_airco.HomeLeaveModeForCooling = self._airco.HomeLeaveModeForCooling
-        if new_airco.HomeLeaveModeForHeating is None:
-            new_airco.HomeLeaveModeForHeating = self._airco.HomeLeaveModeForHeating
+    def mark_command_sent(self) -> None:
+        """Note that a real, set-bit command is going out now."""
+        self._last_command_at = dt_util.utcnow()
 
     async def async_request_home_leave_mode_status(self) -> None:
-        """Ask the unit to report its current HomeLeaveMode.
-
-        That is Tag 248, capability index 7: thresholds and airflow. Does not
-        change any AC setting by itself - but the unit only reports this
-        extension segment in response to this request, never on an unprompted
-        poll, and matches byte-for-byte against the official app's own display.
-
-        Timing, measured: the value shows up only on a later scheduled poll -
-        up to MIN_TIME_BETWEEN_UPDATES (60s) later - not in the response to
-        this call's own setAirconStat POST. A *single* extension request does
-        come back inside that same POST response (see the service-data
-        path), so the delay here is most likely because this request sends
-        six segments and the unit answers them one bus frame at a time.
-        Unconfirmed - if it matters, measure it rather than trusting this
-        paragraph.
-
-        _carry_forward_home_leave_mode() keeps the reading available on every
-        following poll instead of it reverting to unknown.
-
-        Sent directly through set_airco() rather than async_queue_command():
-        the latter coalesces this with any command queued in the same
-        window, and on a module whose status request holds no set-bits (see
-        RacParser.status_request_to_byte), a coalesced real command - e.g. a
-        setpoint change - would go out in that same block without its
-        set-bit and be silently ignored by the unit.
-
-        On a module that carries its state (#329) the block is a full command
-        instead, so the state it is built from is read fresh first, exactly as
-        the operation-data path does. Without that this action would write back
-        a setting up to a poll old and undo whatever was done at the unit since
-        - including switching a unit off that somebody just turned on.
-        """
-        if self.reduced_status_block:
-            raise self._reduced_status_error()
-        if self._status_request_mode == STATUS_REQUEST_STOPPED:
-            # This unit changes its settings whatever we put in the frame, so
-            # the frame is not sent at all any more (#329).
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="status_request_not_sent",
-                translation_placeholders={"device": self.device_name},
-            )
-        if (
-            self._parser.status_request_carries_state
-            and not await self._async_read_before_echo()
-        ):
-            # Sending the state we have would be a write on this module, and
-            # the caller asked for a reading.
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="status_request_read_failed",
-                translation_placeholders={"device": self.device_name},
-            )
-        await self.set_airco(
-            {AirconCommands.HomeLeaveModeStatusRequest: True},
-            is_status_request=True,
-        )
+        """Ask the unit to report its current HomeLeaveMode."""
+        await self.home_leave.request_status()
 
     async def async_read_home_leave_mode_once(self) -> None:
-        """Read Tag 248 once at setup, so away heating has its setting.
-
-        The reading lives in memory only, and without it away heats to
-        HOME_LEAVE_TEMP_HEAT rather than what the Smart M-Air app shows.
-        Skipped on a module whose status request carries state or is not sent
-        at all (#329): there the request is a write. Skipped as well on a unit
-        with a reduced state block, which never answers it. A failure is not worth
-        more than a debug line - away still works, on the fallback.
-        """
-        if (
-            self.reduced_status_block
-            or not self._airco.Capabilities.home_leave_mode
-            or self._status_request_mode == STATUS_REQUEST_STOPPED
-            or self._parser.status_request_carries_state
-        ):
-            return
-        try:
-            await self.async_request_home_leave_mode_status()
-        except (HomeAssistantError, WfRacError, KeyError, TypeError, ValueError) as ex:
-            # Same set the queued-command flush catches: set_airco() raises
-            # the encoder's errors as they come.
-            _LOGGER.debug(
-                "[%s] Home Leave mode not read at setup: %s", self.device_name, ex
-            )
+        """Read Tag 248 once at setup, so away heating has its setting."""
+        await self.home_leave.read_once()
 
     async def async_set_home_leave_mode(
         self, cooling: HomeLeaveModeSetting, heating: HomeLeaveModeSetting
     ) -> None:
-        """Write new HomeLeaveMode thresholds and airflow.
-
-        That is Tag 248, sub-codes 27-32. Written values round-trip exactly
-        through a subsequent read.
-        """
-        await self.async_queue_command(
-            {
-                AirconCommands.HomeLeaveModeForCooling: cooling,
-                AirconCommands.HomeLeaveModeForHeating: heating,
-            }
-        )
-
-    async def _async_flush_queued_command(self) -> None:
-        await asyncio.sleep(UPDATE_CONSOLIDATION_PERIOD.total_seconds())
-        params = self._consolidated_params.copy()
-        self._consolidated_params.clear()
-        self._consolidation_task = None
-        # A real, set-bit command: mark it so the next operation-data request
-        # stamps honestly and renews this command's lock rather than trimming
-        # it (see _service_data_stamp_backdate).
-        self._last_command_at = dt_util.utcnow()
-        try:
-            await self.set_airco(params)
-        except ValueError as ex:
-            if self._airco.AirFlow != AIRFLOW_UNKNOWN:
-                raise self._command_failed(ex) from ex
-            # The fan step the unit reported has no byte to send back; nothing
-            # went out.
-            self.async_update_listeners()
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="command_unencodable",
-                translation_placeholders={"device": self.device_name},
-            ) from ex
-        except (WfRacError, KeyError, TypeError) as ex:
-            # Already logged in set_airco(). A failed command says nothing
-            # about the poll before it, so the listeners hear the state without
-            # the coordinator being declared successful. Wrapped rather than
-            # re-raised - a library exception in a service call is a traceback,
-            # not something the user can read - and async_queue_command()
-            # awaits this task, so it lands on the action that issued it.
-            raise self._command_failed(ex) from ex
-        # The unit's answer reaches the entities now, not a poll later.
-        self.async_set_updated_data(self._airco)
-
-    def _command_failed(self, error: Exception) -> HomeAssistantError:
-        """Tell the listeners and build the error the action reports."""
-        self.async_update_listeners()
-        return HomeAssistantError(
-            translation_domain=DOMAIN,
-            translation_key="command_failed",
-            translation_placeholders={
-                "device": self.device_name,
-                "error": str(error),
-            },
-        )
+        """Write new HomeLeaveMode thresholds and airflow."""
+        await self.home_leave.write(cooling, heating)
 
     def _record_reachable(self) -> None:
         """Start the tolerance over, after the unit has answered."""
@@ -1603,6 +1181,11 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         return info
 
     @property
+    def api(self) -> Repository:
+        """Return the client for the module's local API."""
+        return self._api
+
+    @property
     def operator_id(self) -> str:
         """Return Airco Operator ID."""
         return self._operator_id
@@ -1635,7 +1218,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
     @property
     def wireless_firmware_version(self) -> str | None:
         """Return the locally-reported wireless-module firmware version."""
-        return self._wireless_firmware_ver
+        return self.firmware_check.wireless_version
 
     @property
     def latest_wireless_firmware_version(self) -> str | None:
@@ -1643,7 +1226,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
 
         None if not yet checked or unknown.
         """
-        return self._latest_wireless_firmware_ver
+        return self.firmware_check.latest_wireless_version
 
     @property
     def firmware_update_available(self) -> bool | None:
@@ -1651,12 +1234,12 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
 
         None if that hasn't been determined yet.
         """
-        return self._firmware_update_available
+        return self.firmware_check.update_available
 
     @property
     def firmware_update_check_enabled(self) -> bool:
         """Return whether the (online, cloud) firmware update check is enabled."""
-        return self._firmware_update_check_enabled
+        return self.firmware_check.enabled
 
     @property
     def device_id(self) -> str:
@@ -1697,22 +1280,8 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
 
     @property
     def home_leave_heat_setpoint(self) -> float:
-        """Return the setpoint the away preset heats to.
-
-        The unit's own Heating TempSetting once a Tag-248 reading is in, so
-        Home Assistant and the Smart M-Air app agree. A value outside
-        HOME_LEAVE_TEMP_HEAT..HOME_LEAVE_SETPOINT_CEILING would either not
-        register as Home Leave or is unconfirmed on hardware, and falls back.
-        """
-        heating = self._airco.HomeLeaveModeForHeating if self._airco else None
-        if (
-            heating is not None
-            and HOME_LEAVE_TEMP_HEAT
-            <= heating.TempSetting
-            < HOME_LEAVE_SETPOINT_CEILING
-        ):
-            return heating.TempSetting
-        return HOME_LEAVE_TEMP_HEAT
+        """Return the setpoint the away preset heats to."""
+        return self.home_leave.heat_setpoint
 
     @property
     def swing_selects_enabled_default(self) -> bool:

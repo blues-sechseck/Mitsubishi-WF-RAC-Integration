@@ -43,7 +43,9 @@ from pywfrac import (
 )
 
 from custom_components.mitsubishi_wf_rac import (
+    command_queue as command_queue_module,
     coordinator as coordinator_module,
+    firmware_check as firmware_check_module,
     service_data as service_data_module,
 )
 from custom_components.mitsubishi_wf_rac.const import (
@@ -158,10 +160,10 @@ def _shorten_service_data_timing(monkeypatch, offset_ms: int = 5) -> None:
     test can wait out.
     """
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     monkeypatch.setattr(
-        coordinator_module, "SERVICE_DATA_RETRY_DELAY", timedelta(milliseconds=5)
+        service_data_module, "SERVICE_DATA_RETRY_DELAY", timedelta(milliseconds=5)
     )
     # The ceiling doubles as the starting value, so shrinking it is what makes
     # the request fire inside a test.
@@ -968,7 +970,7 @@ async def test_async_queue_command_coalesces_into_one_send(device, monkeypatch):
     which is why the platforms run with PARALLEL_UPDATES = 0.
     """
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -991,7 +993,7 @@ async def test_async_queue_command_reports_a_refusal_to_its_caller(device, monke
     it, so a service call reported success for a command that never arrived.
     """
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1009,7 +1011,7 @@ async def test_a_state_that_cannot_be_encoded_fails_translated_and_sends_nothing
     device, monkeypatch
 ):
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1026,7 +1028,7 @@ async def test_a_state_that_cannot_be_encoded_fails_translated_and_sends_nothing
 async def test_another_encoding_failure_keeps_the_general_error(device, monkeypatch):
     """Only the unreadable fan step gets the advice to set the fan mode."""
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1048,7 +1050,7 @@ async def test_a_caller_giving_up_does_not_cancel_the_shared_command(
     other callers' command down with it.
     """
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=20)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=20)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1072,7 +1074,7 @@ async def test_a_caller_whose_flush_is_cancelled_at_shutdown_gets_a_translated_e
     device, monkeypatch
 ):
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(seconds=30)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(seconds=30)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1092,7 +1094,7 @@ async def test_a_caller_whose_flush_is_cancelled_at_shutdown_gets_a_translated_e
 
 async def test_a_cancelled_caller_is_cancelled_not_translated(device, monkeypatch):
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(seconds=30)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(seconds=30)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1112,7 +1114,7 @@ async def test_a_failure_nobody_awaits_any_more_is_not_reported_as_unretrieved(
     device, monkeypatch
 ):
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1124,7 +1126,7 @@ async def test_a_failure_nobody_awaits_any_more_is_not_reported_as_unretrieved(
         device.async_queue_command({AirconCommands.Operation: True})
     )
     await asyncio.sleep(0)
-    (flush,) = device._running_flushes
+    (flush,) = device.command_queue.running_flushes
     leaving.cancel()
     await asyncio.wait({flush})
 
@@ -1136,7 +1138,7 @@ async def test_a_failure_nobody_awaits_any_more_is_not_reported_as_unretrieved(
 
 async def test_async_queue_command_notifies_listeners(device, monkeypatch):
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1162,7 +1164,7 @@ async def test_async_queue_command_notifies_listeners_even_on_failure(
     device, monkeypatch
 ):
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1192,7 +1194,7 @@ async def test_home_leave_mode_status_request_does_not_swallow_a_queued_command(
     status request directly through set_airco() keeps it out of that merge.
     """
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
@@ -1403,7 +1405,7 @@ async def test_update_does_not_check_firmware_when_disabled_by_default(
     # firmware_update_check option (see const.py's CONF_FIRMWARE_UPDATE_CHECK).
     assert device.firmware_update_check_enabled is False
     fetch = AsyncMock(return_value={"wireless": "026", "mcu": "200"})
-    monkeypatch.setattr(coordinator_module, "fetch_latest_firmware", fetch)
+    monkeypatch.setattr(firmware_check_module, "fetch_latest_firmware", fetch)
     device._api.get_aircon_stats.return_value = _stats_response_with_firmware(
         ON_COOL_PAYLOAD, "WF-RAC-HTTPS", "025"
     )
@@ -1417,9 +1419,9 @@ async def test_update_does_not_check_firmware_when_disabled_by_default(
 
 
 async def test_update_detects_available_firmware_update(device, monkeypatch):
-    device._firmware_update_check_enabled = True
+    device.firmware_check.enabled = True
     fetch = AsyncMock(return_value={"wireless": "026", "mcu": "200"})
-    monkeypatch.setattr(coordinator_module, "fetch_latest_firmware", fetch)
+    monkeypatch.setattr(firmware_check_module, "fetch_latest_firmware", fetch)
     device._api.get_aircon_stats.return_value = _stats_response_with_firmware(
         ON_COOL_PAYLOAD, "WF-RAC-HTTPS", "025"
     )
@@ -1439,9 +1441,9 @@ async def test_update_does_not_flag_downgrade_or_equal_version_as_update(
     # Strictly-greater-than only: the module silently no-ops a requested
     # version <= its current one, so neither "equal" nor "older" may be
     # reported as an available update.
-    device._firmware_update_check_enabled = True
+    device.firmware_check.enabled = True
     fetch = AsyncMock(return_value={"wireless": "025", "mcu": "200"})
-    monkeypatch.setattr(coordinator_module, "fetch_latest_firmware", fetch)
+    monkeypatch.setattr(firmware_check_module, "fetch_latest_firmware", fetch)
     device._api.get_aircon_stats.return_value = _stats_response_with_firmware(
         ON_COOL_PAYLOAD, "WF-RAC-HTTPS", "025"
     )
@@ -1453,9 +1455,9 @@ async def test_update_does_not_flag_downgrade_or_equal_version_as_update(
 
 
 async def test_update_firmware_check_is_rate_limited(device, monkeypatch):
-    device._firmware_update_check_enabled = True
+    device.firmware_check.enabled = True
     fetch = AsyncMock(return_value={"wireless": "026", "mcu": "200"})
-    monkeypatch.setattr(coordinator_module, "fetch_latest_firmware", fetch)
+    monkeypatch.setattr(firmware_check_module, "fetch_latest_firmware", fetch)
     device._api.get_aircon_stats.return_value = _stats_response_with_firmware(
         ON_COOL_PAYLOAD, "WF-RAC-HTTPS", "025"
     )
@@ -1469,9 +1471,9 @@ async def test_update_firmware_check_is_rate_limited(device, monkeypatch):
 
 
 async def test_update_firmware_check_failure_leaves_state_unknown(device, monkeypatch):
-    device._firmware_update_check_enabled = True
+    device.firmware_check.enabled = True
     fetch = AsyncMock(return_value=None)
-    monkeypatch.setattr(coordinator_module, "fetch_latest_firmware", fetch)
+    monkeypatch.setattr(firmware_check_module, "fetch_latest_firmware", fetch)
     device._api.get_aircon_stats.return_value = _stats_response_with_firmware(
         ON_COOL_PAYLOAD, "WF-RAC-HTTPS", "025"
     )
@@ -1487,7 +1489,7 @@ async def test_update_does_not_request_service_data_without_active_entities(
     device, monkeypatch
 ):
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(ON_COOL_PAYLOAD)
     device._api.send_airco_command = AsyncMock(side_effect=_echo_send_airco_command)
@@ -1794,18 +1796,18 @@ async def test_service_data_stamps_honestly_right_after_our_own_command(device):
     (offset 0) instead; before and after, it backdates."""
     device._last_command_at = None
     assert (
-        device._service_data_stamp_backdate()
+        device.service_data_stamp_backdate()
         == coordinator_module.SERVICE_DATA_STAMP_BACKDATE
     )
 
     device._last_command_at = dt_util.utcnow()
-    assert device._service_data_stamp_backdate() == timedelta(0)
+    assert device.service_data_stamp_backdate() == timedelta(0)
 
     device._last_command_at = (
         dt_util.utcnow() - 2 * coordinator_module.MIN_TIME_BETWEEN_UPDATES
     )
     assert (
-        device._service_data_stamp_backdate()
+        device.service_data_stamp_backdate()
         == coordinator_module.SERVICE_DATA_STAMP_BACKDATE
     )
 
@@ -1816,7 +1818,7 @@ async def test_a_real_command_records_its_time_for_the_backdate_guard(
     """A flushed user command marks _last_command_at so the guard above can
     see it - a bare status request (no set-bits) must not."""
     monkeypatch.setattr(
-        coordinator_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
+        command_queue_module, "UPDATE_CONSOLIDATION_PERIOD", timedelta(milliseconds=5)
     )
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     device._api.send_airco_command = AsyncMock(side_effect=_echo_send_airco_command)
@@ -2217,7 +2219,7 @@ async def test_add_account_does_not_report_an_issue_on_ordinary_success(device):
 
 
 async def test_a_failed_poll_neither_raises_nor_clears_the_repair_issue(device):
-    device._report_registration_full()
+    device.account_slots.report_registration_full()
     device._api.get_aircon_stats.side_effect = WfRacError("boom")
 
     await device.update()
@@ -2232,7 +2234,7 @@ async def test_a_failed_poll_neither_raises_nor_clears_the_repair_issue(device):
 async def test_an_accepted_write_clears_the_repair_issue(device):
     device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
     await device.update()
-    device._report_registration_full()
+    device.account_slots.report_registration_full()
     device._api.send_airco_command = AsyncMock(side_effect=_echo_send_airco_command)
 
     await device.set_airco({AirconCommands.Operation: True})
@@ -2626,6 +2628,19 @@ async def test_unconvertible_coil_reading_is_not_carried_forward(device):
 
     assert new_airco.IndoorCoilRaw == 252
     assert new_airco.IndoorCoilTemp is None
+
+
+async def test_unconvertible_outdoor_coil_reading_is_not_carried_forward(device):
+    device._airco.OutdoorCoilTemp = 4.0
+    device._airco.OutdoorCoilRaw = 30
+    device.service_data._last_response = dt_util.utcnow()
+    new_airco = Aircon()
+    new_airco.OutdoorCoilRaw = 0  # arrived, but carries no temperature
+
+    device.service_data.carry_forward(new_airco)
+
+    assert new_airco.OutdoorCoilRaw == 0
+    assert new_airco.OutdoorCoilTemp is None
 
 
 async def test_hot_gas_below_its_range_is_not_carried_forward(device):

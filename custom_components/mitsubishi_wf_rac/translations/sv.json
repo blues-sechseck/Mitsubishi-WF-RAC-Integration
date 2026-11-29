@@ -76,6 +76,17 @@
       "title": "Kördata är inte tillgängliga från {device_name}",
       "description": "Diagnossensorerna för kompressor, ström, temperaturer och EEV-position läses med en extra förfrågan varje minut. Den här enheten tar emot förfrågan och svarar på den, men har aldrig returnerat ett enda segment i den – så de här sensorerna skulle aldrig visa något värde, oavsett hur förfrågan ser ut.\n\nHome Assistant har slutat fråga. Sensorerna visar nu otillgänglig i stället för okänd, vilket är den ärliga skillnaden: ett värde är inte försenat, det finns inget. Du kan inaktivera dem på den här enheten; inget går förlorat, och de försvinner ur sikte.\n\nAllt annat påverkas inte – på/av, läge, temperatur, fläkt och luftspjäll är vanliga kommandon och använder inte den här kanalen. En inomhustemperaturkälla som angetts i integrationens alternativ fortsätter också att fungera: den färdas med samma förfrågan, som fortfarande skickas för dess skull.\n\nOm du laddar om integrationen försöker den igen, ifall det här var tillfälligt."
     },
+    "service_data_refused": {
+      "title": "{device_name} avvisar kördata gång på gång",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Stäng av kördata för {device_name}?",
+            "description": "Den här enheten avvisar förfrågningar om kördata gång på gång, och varje avvisad förfrågan håller dess skrivlås igång, så att fråga igen förlänger bara problemet. Home Assistant frågar nu bara en gång i timmen.\n\nSkicka in den här reparationen för att sluta fråga helt: integrationen laddas om med kördata avstängd för den här enheten. Det här kostar: diagnossensorerna som matas av den förfrågan (kompressorfrekvens, driftström, hetgastemperatur, EEV-position och värmeväxlartemperaturerna) uppdateras inte längre, och en inomhustemperaturkälla som angetts i integrationens alternativ skickas inte längre till enheten, eftersom båda behöver kördata. Allt annat påverkas inte. Du kan slå på det igen med Begär kördata i integrationens alternativ.\n\nOm du låter reparationen vara kan du häva låset genom att göra enheten strömlös i en minut. Home Assistant tar då upp kördata igen på egen hand och reparationen försvinner."
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} tar inte emot en rumstemperatur",
       "description": "Den här enheten rapporterar ingen rumstemperatur och ignorerar en som skickas till den, så inomhustemperaturkällan som angetts i den här integrationens alternativ har ingen effekt, och inget skickas för den. Du kan ta bort källan i alternativen; det här meddelandet försvinner när integrationen har laddats om."
@@ -87,11 +98,13 @@
         "description": "Nedan finns alternativen du kan ändra för den här luftkonditioneringen.",
         "data": {
           "availability_retry_limit": "Gräns för nya försök",
-          "firmware_update_check": "Sök efter firmwareuppdateringar"
+          "firmware_update_check": "Sök efter firmwareuppdateringar",
+          "service_data_requests": "Begär kördata"
         },
         "data_description": {
           "availability_retry_limit": "Antal misslyckade hämtningar i följd innan luftkonditioneringen markeras som otillgänglig. Minimivärdet tre motsvarar ungefär tre minuter med 60 sekunders hämtningsintervall – tillräckligt för att klara modulens timvisa WiFi-återanslutning. Höj det vid en svag länk.",
-          "firmware_update_check": "Lägger till en firmwareuppdateringsentitet som jämför modulens version med tillverkarens server. Det här är den enda utgående internetanslutningen integrationen gör – låt den vara avstängd för att hålla allt helt lokalt."
+          "firmware_update_check": "Lägger till en firmwareuppdateringsentitet som jämför modulens version med tillverkarens server. Det här är den enda utgående internetanslutningen integrationen gör – låt den vara avstängd för att hålla allt helt lokalt.",
+          "service_data_requests": "Av: inga förfrågningar om kördata skickas till den här enheten. Diagnossensorerna och inomhustemperaturkällan behöver dem."
         },
         "title": "WF-RAC-alternativ",
         "sections": {
@@ -100,12 +113,16 @@
             "description": "Ge enheten en rumstemperatur uppmätt ute i rummet, i stället för den som den läser av vid sitt eget returluftsgaller.",
             "data": {
               "external_temperature_source": "Sensor",
+              "external_temperature_fallback_source": "Reservsensor",
+              "external_temperature_fallback_offset": "Justering av reservsensor",
               "overshoot_cool": "Översläpp vid kyla",
               "overshoot_dry": "Översläpp vid avfuktning",
               "overshoot_heat": "Översläpp vid värme"
             },
             "data_description": {
               "external_temperature_source": "Enheten reglerar efter den här sensorn. Lämna tomt för att låta enheten gå tillbaka till sin egen sensor. Otillgängliga eller okända tillstånd gör detsamma i nästa ram. I värmeläge lägger de flesta enheter själva till 2 °C på inställningen, vilket syns när en sensor sitter ute i rummet – README förklarar hur du stänger av det på enheten.",
+              "external_temperature_fallback_source": "Används så länge huvudsensorn är otillgänglig eller okänd. Utan den går enheten då tillbaka till sin egen sensor. Gäller bara när en huvudsensor är angiven.",
+              "external_temperature_fallback_offset": "Läggs till reservsensorns avläsning innan enheten får den, för en sensor som visar högre eller lägre än huvudsensorn. Utan reservsensor har den ingen effekt.",
               "overshoot_cool": "Hur långt rummet går förbi din inställning innan enheten stannar. Ställ in 22 °C och rummet landar på 21,5 °C: ange 0,5. Börjar på 0,5 eftersom det är vad de hittills uppmätta enheterna behöver – kontrollera var ditt eget rum landar och justera. Om det i stället stannar för tidigt och aldrig blir tillräckligt kallt, ange ett negativt tal. Kvarts grader är det finaste steg som når enheten. Gäller bara i kylläge – avfuktning har ett eget fält, och i auto får enheten din avläsning okorrigerad.",
               "overshoot_dry": "Detsamma för avfuktning, som också kyler och har samma tecken. Börjar på 0: den enda enhet som mättes i det här läget landade på sin inställning, med ett bredare band än vid kyla. Om din går förbi den, ställ in ett mål, låt rummet stabiliseras och ange hur långt förbi rummet gick.",
               "overshoot_heat": "Detsamma för värme, och bara i värmeläge: positivt om rummet hamnar över din inställning, negativt om det stannar under den."
@@ -287,6 +304,9 @@
       "indoor_coil_outlet_raw": {
         "name": "Inomhusvärmeväxlarens utloppstemperatur (rå)"
       },
+      "outdoor_coil_temp": {
+        "name": "Utomhusvärmeväxlarens temperatur"
+      },
       "outdoor_coil_raw": {
         "name": "Utomhusvärmeväxlarens temperatur (rå)"
       },
@@ -301,6 +321,15 @@
       },
       "research_data": {
         "name": "Forskningsdata"
+      },
+      "defrost_count": {
+        "name": "Avfrostningscykler"
+      },
+      "last_defrost_duration": {
+        "name": "Senaste avfrostningens längd"
+      },
+      "last_defrost": {
+        "name": "Senaste avfrostning"
       }
     },
     "update": {

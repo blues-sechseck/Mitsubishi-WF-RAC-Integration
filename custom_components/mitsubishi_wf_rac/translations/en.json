@@ -76,6 +76,17 @@
       "title": "Operation data is not available from {device_name}",
       "description": "The diagnostic sensors for compressor, current, temperatures and EEV position are read with an extra request once a minute. This unit accepts that request and answers it, but has never returned a single segment in it - so those sensors were never going to show a value, whatever the request looks like.\n\nHome Assistant has stopped asking. The sensors now say unavailable rather than unknown, which is the honest difference: a reading is not late, there is none. You can disable them on this device; nothing is lost, and it takes them out of view.\n\nEverything else is unaffected - power, mode, temperature, fan and louvres are ordinary commands and do not use this channel. An indoor temperature source set in the integration's options keeps working too: it travels on the same request, which is still sent for it.\n\nReloading the integration makes it try again, in case this was temporary."
     },
+    "service_data_refused": {
+      "title": "Operation data keeps being refused by {device_name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch operation data off for {device_name}?",
+            "description": "This unit keeps refusing requests for operation data, and every refused request keeps its write lock running, so asking again only prolongs the problem. Home Assistant now asks just once an hour.\n\nTo stop asking altogether, submit this repair: the integration reloads with operation data switched off for this unit. What that costs: the diagnostic sensors fed by that request (compressor frequency, operating current, hot gas temperature, EEV position and the coil temperatures) no longer update, and an indoor temperature source set in the integration's options is no longer passed to the unit, because both need operation data. Everything else is unaffected. You can switch it back on with Request operation data in the integration's options.\n\nIf you leave this repair alone, power-cycling the unit - switching it off at the mains for a minute - clears a lock-out. Home Assistant then picks operation data up again by itself and the repair goes away."
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} does not accept a room temperature",
       "description": "This unit reports no room temperature and ignores one sent to it, so the indoor temperature source set in this integration's options has no effect, and nothing is sent for it. You can remove the source in the options; this message goes away once the integration has reloaded."
@@ -87,11 +98,13 @@
         "description": "Below are the options you can change for this airco.",
         "data": {
           "availability_retry_limit": "Retry limit",
-          "firmware_update_check": "Check for firmware updates"
+          "firmware_update_check": "Check for firmware updates",
+          "service_data_requests": "Request operation data"
         },
         "data_description": {
           "availability_retry_limit": "Consecutive failed polls before the airco is marked unavailable. The minimum of three is about three minutes at the 60-second poll interval - enough to ride through the module's hourly WiFi reassociation. Raise it on a weak link.",
-          "firmware_update_check": "Adds a Firmware Update entity that compares the module's version against the manufacturer's server. This is the only outbound internet connection the integration makes - leave it off to stay fully local."
+          "firmware_update_check": "Adds a Firmware Update entity that compares the module's version against the manufacturer's server. This is the only outbound internet connection the integration makes - leave it off to stay fully local.",
+          "service_data_requests": "Off: no operation-data requests are sent to this unit. The diagnostic sensors and the indoor temperature source need them."
         },
         "title": "WF-RAC options",
         "sections": {
@@ -100,12 +113,16 @@
             "description": "Hand the unit a room temperature measured out in the room, instead of the one it reads at its own return air grille.",
             "data": {
               "external_temperature_source": "Sensor",
+              "external_temperature_fallback_source": "Fallback source",
+              "external_temperature_fallback_offset": "Fallback source offset",
               "overshoot_cool": "Cooling overshoot",
               "overshoot_dry": "Dry overshoot",
               "overshoot_heat": "Heating overshoot"
             },
             "data_description": {
               "external_temperature_source": "The unit regulates on this sensor. Leave it empty to put the unit back on its own sensor. Unavailable or unknown states do the same on the next frame. In heat mode most units add 2 °C to the setting on their own, which a sensor out in the room makes visible - the README says how to switch that off at the unit.",
+              "external_temperature_fallback_source": "Used while the main sensor is unavailable or unknown. Without it the unit goes back to its own sensor then. Only takes effect with a main sensor set.",
+              "external_temperature_fallback_offset": "Added to the fallback reading before the unit gets it, for a sensor that reads higher or lower than the main one. Has no effect without a fallback source.",
               "overshoot_cool": "How far the room goes past your setting before the unit stops. Set 22 °C and the room settles at 21.5 °C: enter 0.5. Starts at 0.5 because that is what the units measured so far need - check where your own room settles and adjust. If it stops short instead and never gets cold enough, enter a negative number. Quarter degrees are the finest step that reaches the unit. Applies in cool mode only - dry has a field of its own, and in auto the unit is handed your reading uncorrected.",
               "overshoot_dry": "The same for dry, which cools as well and takes the same sign. Opens on 0: the one unit measured in this mode landed on its setting, with a wider band than in cooling. If yours goes past it, set a target, let the room settle, and enter how far past it the room went.",
               "overshoot_heat": "The same for heating, and in heat mode only: positive if the room ends up above your setting, negative if it stops short of it."
@@ -287,6 +304,9 @@
       "indoor_coil_outlet_raw": {
         "name": "Indoor coil outlet temperature (raw)"
       },
+      "outdoor_coil_temp": {
+        "name": "Outdoor coil temperature"
+      },
       "outdoor_coil_raw": {
         "name": "Outdoor coil temperature (raw)"
       },
@@ -301,6 +321,15 @@
       },
       "research_data": {
         "name": "Research data"
+      },
+      "defrost_count": {
+        "name": "Defrost cycles"
+      },
+      "last_defrost_duration": {
+        "name": "Last defrost duration"
+      },
+      "last_defrost": {
+        "name": "Last defrost"
       }
     },
     "update": {

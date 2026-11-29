@@ -29,6 +29,7 @@ from .const import (
     CONF_OVERSHOOT_COOL,
     CONF_OVERSHOOT_DRY,
     CONF_OVERSHOOT_HEAT,
+    EXTERNAL_TEMPERATURE_SOURCE_NONE,
     OPERATION_MODE_COOL,
     OPERATION_MODE_DRY,
     OPERATION_MODE_HEAT,
@@ -65,6 +66,40 @@ class ExternalTemperatureFeed:
         # sentinel instead, so clearing on our side is only half of letting
         # go. Cleared again by the frame that does it - see note_frame().
         self._release_pending = False
+        # Which configured source the armed value came from. Kept apart from
+        # the value so a switch between sources that lands on the same
+        # protocol value is visible without being a change to send.
+        self._active_source = EXTERNAL_TEMPERATURE_SOURCE_NONE
+        # Set while the unit refuses even the carrier-only request (see
+        # ServiceDataChannel): the armed value is kept, but frames carry the
+        # sentinel and none is sent for it until the unit answers again.
+        self._suspended = False
+
+    @property
+    def suspended(self) -> bool:
+        """Whether the unit has been handed back to its own sensor for now."""
+        return self._suspended
+
+    def suspend(self) -> None:
+        """Stop feeding the unit; the armed value stays for when it answers."""
+        self._suspended = True
+        self._written.clear()
+
+    def resume(self) -> None:
+        """Feed the unit again after a pause ended with an answer."""
+        if not self._suspended:
+            return
+        self._suspended = False
+        self._sync_carrier()
+
+    @property
+    def active_source(self) -> str:
+        """Which source the armed value comes from: main, fallback or none."""
+        return self._active_source
+
+    def set_active_source(self, source: str) -> None:
+        """Record where the armed value came from; sends nothing."""
+        self._active_source = source
 
     @property
     def override(self) -> float | None:
@@ -82,15 +117,18 @@ class ExternalTemperatureFeed:
         """Whether no value may reach the unit, only the sentinel.
 
         True on a unit we have stopped sending the operation-data request to
-        (#329, #416). The value has no frame of its own and rides on that
-        request, and on such a unit a value that went out once would stand for
+        (#329, #416) and on one the user switched operation data off for. The
+        value has no frame of its own and rides on that request, and on such a unit a value that went out once would stand for
         good: nothing refreshes it, nothing can release it, and the room
         temperature would stay wherever the source last was. So every frame
         hands the unit back to its own sensor instead. Read from the
         coordinator rather than kept here, because the mode is its to decide
         and this must never disagree with it.
         """
-        return self._device.status_request_mode == STATUS_REQUEST_STOPPED
+        return (
+            self._device.status_request_mode == STATUS_REQUEST_STOPPED
+            or not self._device.service_data_enabled
+        )
 
     @property
     def ignored(self) -> bool:
@@ -134,7 +172,7 @@ class ExternalTemperatureFeed:
         ride on that frame (see _sync_carrier). Never while blocked - no such
         frame is sent then, and the release goes out as a command instead.
         """
-        if self.blocked or self.ignored:
+        if self.blocked or self.ignored or self._suspended:
             return False
         return self._override is not None or self._release_pending
 
@@ -146,7 +184,9 @@ class ExternalTemperatureFeed:
         armed value is still remembered for as long as it is set, so that the
         diagnostics show what a source asked for.
         """
-        return None if self.blocked or self.ignored else self._override
+        if self.blocked or self.ignored or self._suspended:
+            return None
+        return self._override
 
     def mode_changed(self) -> None:
         """Re-evaluate the carrier after the coordinator changed the mode."""
@@ -358,7 +398,12 @@ class ExternalTemperatureFeed:
         once, and showing it as the room while the unit is not even using it
         would be showing an intention rather than a measurement.
         """
-        if self._override is None or self._device.airco is None or self.blocked:
+        if (
+            self._override is None
+            or self._device.airco is None
+            or self.blocked
+            or self._suspended
+        ):
             return None
         if self.source_configured:
             return self._override
@@ -384,7 +429,7 @@ class ExternalTemperatureFeed:
         that far from being right anyway.
         """
         airco = self._device.airco
-        if self._override is None or airco is None or self.blocked:
+        if self._override is None or airco is None or self.blocked or self._suspended:
             return False
         raw = airco.ControllerRoomTempRaw
         return raw is not None and raw in self._written

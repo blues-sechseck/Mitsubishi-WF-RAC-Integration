@@ -36,6 +36,8 @@ from .const import (
     AC_CERT_FILENAME,
     CONF_AIRCO_ID,
     CONF_AVAILABILITY_RETRY_LIMIT,
+    CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET,
+    CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_FIRMWARE_UPDATE_CHECK,
     CONF_INDOOR_OFFSET,
@@ -44,6 +46,7 @@ from .const import (
     CONF_OVERSHOOT_COOL,
     CONF_OVERSHOOT_DRY,
     CONF_OVERSHOOT_HEAT,
+    CONF_SERVICE_DATA_REQUESTS,
     CONF_TARGET_OFFSET,
     CONF_TARGET_OFFSET_COOL,
     CONF_TARGET_OFFSET_HEAT,
@@ -524,6 +527,7 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if (
             configured is not None
             and configured.data.get(CONF_HOST) != host
+            and _address_in_use(configured)
             and not await self._async_answers_at(configured, host)
         ):
             # An announcement is not proof the unit lives there: on networks
@@ -595,6 +599,23 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return bool(airco_id) and airco_id.lower() == entry.unique_id
 
 
+def _address_in_use(entry: config_entries.ConfigEntry) -> bool:
+    """Return False if the entry's own address is known not to work.
+
+    Refusing a move only protects an address that works. An entry still
+    retrying its setup, or a loaded unit that stopped answering, has nothing
+    to protect, and a unit that changed its address is exactly that case:
+    the announcement is then the only way it gets found again.
+    """
+    if entry.state is config_entries.ConfigEntryState.SETUP_RETRY:
+        return False
+    if entry.state is config_entries.ConfigEntryState.LOADED:
+        device = getattr(getattr(entry, "runtime_data", None), "device", None)
+        if device is not None and not device.last_update_success:
+            return False
+    return True
+
+
 class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Base class for options handling.
 
@@ -646,7 +667,10 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         keys = {
             CONF_AVAILABILITY_RETRY_LIMIT,
             CONF_FIRMWARE_UPDATE_CHECK,
+            CONF_SERVICE_DATA_REQUESTS,
             CONF_EXTERNAL_TEMPERATURE_SOURCE,
+            CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
+            CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET,
             CONF_TARGET_OFFSET,
             CONF_TARGET_OFFSET_COOL,
             CONF_TARGET_OFFSET_HEAT,
@@ -659,6 +683,8 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             # user to a place where it cannot be removed.
             keys -= {
                 CONF_EXTERNAL_TEMPERATURE_SOURCE,
+                CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
+                CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET,
                 CONF_OVERSHOOT_COOL,
                 CONF_OVERSHOOT_DRY,
                 CONF_OVERSHOOT_HEAT,
@@ -734,16 +760,9 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         # for some.
         overshoot_validator = degrees(OVERSHOOT_MAX, 0.25)
 
-        source_fields: dict[Any, Any] = {
-            # Keep this optional without a default: an omitted source must
-            # stay omitted, rather than becoming a falsey value that
-            # unnecessarily changes the saved options shape.
-            vol.Optional(
-                CONF_EXTERNAL_TEMPERATURE_SOURCE,
-                description={
-                    "suggested_value": options.get(CONF_EXTERNAL_TEMPERATURE_SOURCE)
-                },
-            ): selector.EntitySelector(
+        def temperature_sensor() -> selector.EntitySelector:
+            """The picker both sources share."""
+            return selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor",
                     device_class="temperature",
@@ -757,8 +776,42 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                     # only a convenience.
                     exclude_entities=self._own_entity_ids(),
                 )
-            ),
+            )
+
+        source_fields: dict[Any, Any] = {
+            # Keep this optional without a default: an omitted source must
+            # stay omitted, rather than becoming a falsey value that
+            # unnecessarily changes the saved options shape.
+            vol.Optional(
+                CONF_EXTERNAL_TEMPERATURE_SOURCE,
+                description={
+                    "suggested_value": options.get(CONF_EXTERNAL_TEMPERATURE_SOURCE)
+                },
+            ): temperature_sensor(),
         }
+        if not self._reduced_status_block:
+            source_fields.update(
+                {
+                    # Takes over while the main source is unavailable or unusable. Same
+                    # omitted-means-unset rule as the main source.
+                    vol.Optional(
+                        CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
+                        description={
+                            "suggested_value": options.get(
+                                CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE
+                            )
+                        },
+                    ): temperature_sensor(),
+                    # For a fallback that measures somewhere else than the main source
+                    # (another room, a different height); only used with a fallback.
+                    vol.Optional(
+                        CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET,
+                        default=options.get(
+                            CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET, 0.0
+                        ),
+                    ): degrees(10.0, 0.1),
+                }
+            )
         # Tied to the source picker on purpose, and not because the correction
         # needs one: ExternalTemperatureFeed.corrected() bends whatever value is
         # armed, including one set from the action. A source entity is what
@@ -856,6 +909,10 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                     vol.Required(
                         CONF_FIRMWARE_UPDATE_CHECK,
                         default=options.get(CONF_FIRMWARE_UPDATE_CHECK, False),
+                    ): bool,
+                    vol.Required(
+                        CONF_SERVICE_DATA_REQUESTS,
+                        default=options.get(CONF_SERVICE_DATA_REQUESTS, True),
                     ): bool,
                     **sections,
                     # Collapsed once a source is in use: the overshoot above is

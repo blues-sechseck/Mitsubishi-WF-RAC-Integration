@@ -129,6 +129,17 @@
       "title": "{device_name} 無法提供運轉資料",
       "description": "壓縮機、電流、各溫度與 EEV 開度的診斷感測器，透過每分鐘一次的額外請求讀取。這台機組接受並回應該請求，卻從未在其中回傳過任何一個資料段——因此無論請求長什麼樣子，這些感測器都不會有數值。\n\nHome Assistant 已停止詢問。感測器現在顯示為無法使用而非未知，這是誠實的區別：讀數不是遲到了，而是根本沒有。您可以在此裝置上停用它們；不會損失任何東西，只是從畫面中移除。\n\n其餘一切不受影響——開關機、模式、溫度、風量與導風板都是一般命令，不走這個通道。整合選項中設定的室內溫度來源也繼續有效：它搭載在同一個請求上，而該請求仍會為它送出。\n\n重新載入整合會再試一次，以防這只是暫時的。"
     },
+    "service_data_refused": {
+      "title": "{device_name} 一再拒絕運轉資料請求",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "關閉 {device_name} 的運轉資料？",
+            "description": "這台機組一再拒絕運轉資料請求，而每個被拒絕的請求都會讓它的寫入鎖繼續計時，所以反覆詢問只會拖長問題。Home Assistant 現在每小時只詢問一次。\n\n若要徹底不再詢問，請確認此修復：整合會重新載入，並為這台機組關閉運轉資料。代價是：由該請求供數的診斷感測器（壓縮機頻率、運轉電流、排氣溫度、EEV 開度與熱交換器溫度）不再更新，整合選項中設定的室內溫度來源也不再傳給機組，因為兩者都需要運轉資料。其餘一切不受影響。可在整合選項中透過「請求運轉資料」重新開啟。\n\n若不處理此修復，將機組斷電約一分鐘即可解除鎖定；Home Assistant 隨後會自行恢復運轉資料，此修復也會消失。"
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} 不接受室溫輸入",
       "description": "此裝置不回報室溫，也會忽略傳送給它的室溫，因此在此整合選項中設定的室內溫度來源不會產生作用，也不會為此傳送任何內容。您可以在選項中移除該來源；整合重新載入後，此訊息就會消失。"
@@ -140,11 +151,13 @@
         "description": "以下是你可以為此空調更改的選項。",
         "data": {
           "availability_retry_limit": "重試次數上限",
-          "firmware_update_check": "檢查韌體更新"
+          "firmware_update_check": "檢查韌體更新",
+          "service_data_requests": "請求運轉資料"
         },
         "data_description": {
           "availability_retry_limit": "連續多少次輪詢失敗後將空調標記為無法使用。最小值 3 在 60 秒輪詢間隔下約為三分鐘，足以撐過模組每小時一次的 Wi-Fi 重新連線。訊號較弱時可調高。",
-          "firmware_update_check": "建立一個韌體更新實體，將模組的版本與製造商的伺服器進行比較。這是本整合唯一的對外網路連線——保持關閉即可完全在本機運作。"
+          "firmware_update_check": "建立一個韌體更新實體，將模組的版本與製造商的伺服器進行比較。這是本整合唯一的對外網路連線——保持關閉即可完全在本機運作。",
+          "service_data_requests": "關閉：不向這台機組發送運轉資料請求。診斷感測器與室內溫度來源都需要運轉資料。"
         },
         "title": "WF-RAC 選項",
         "sections": {
@@ -153,12 +166,16 @@
             "description": "把你真正在意的位置量到的室溫交給空調，取代它自己回風口處的讀數。",
             "data": {
               "external_temperature_source": "感測器",
+              "external_temperature_fallback_source": "備用感測器",
+              "external_temperature_fallback_offset": "備用感測器偏移",
               "overshoot_cool": "製冷過衝",
               "overshoot_dry": "除濕過衝",
               "overshoot_heat": "製熱過衝"
             },
             "data_description": {
               "external_temperature_source": "空調依這個感測器的讀數調節。留空即可讓它回到自己的感測器；讀數為 unavailable 或 unknown 時，也會在下一個訊框回復。製熱時大多數機器會自行在設定值上加 2 °C，房間裡的感測器會讓這一點顯現出來；如何在機器上關閉它，見 README。",
+              "external_temperature_fallback_source": "主感測器為 unavailable 或 unknown 時改用它。未設定時，空調在那段時間回到自己的感測器。僅在已設定主感測器時生效。",
+              "external_temperature_fallback_offset": "在把讀數交給空調之前加到備用感測器的讀數上，適用於讀數比主感測器偏高或偏低的感測器。沒有備用感測器時不起作用。",
               "overshoot_cool": "空調停機前房間越過設定值的幅度。設為 22 °C，房間穩定在 21.5 °C：填 0.5。預設從 0.5 開始，因為目前量測過的機器都需要這個值——看看你自己的房間穩定在哪裡再調整。若反而停得太早、始終不夠涼，請填負數。僅在製冷模式生效——除濕有自己的欄位，自動模式下機器直接使用你的讀數。",
               "overshoot_dry": "除濕同理：它同樣製冷，符號也相同。初始值為 0：目前唯一量測過的機器在這個模式下正好停在設定值上，只是調節範圍比製冷更寬。如果你的房間越過了設定值，設定一個目標溫度，等房間穩定下來，再填入超出的度數。",
               "overshoot_heat": "製熱同理：房間高於設定值填正數，低於設定值填負數。"
@@ -404,6 +421,9 @@
       "indoor_coil_outlet_raw": {
         "name": "室內熱交換器出口溫度（原始）"
       },
+      "outdoor_coil_temp": {
+        "name": "室外熱交換器溫度"
+      },
       "outdoor_coil_raw": {
         "name": "室外熱交換器溫度（原始）"
       },
@@ -418,6 +438,15 @@
       },
       "research_data": {
         "name": "研究資料"
+      },
+      "defrost_count": {
+        "name": "除霜次數"
+      },
+      "last_defrost_duration": {
+        "name": "上次除霜時長"
+      },
+      "last_defrost": {
+        "name": "上次除霜"
       }
     },
     "binary_sensor": {

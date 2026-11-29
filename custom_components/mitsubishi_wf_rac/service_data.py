@@ -7,9 +7,9 @@ worth showing, and whether this unit has the channel at all is a bundle of
 eight counters and timestamps that used to sit among the polling in the
 coordinator.
 
-The coordinator still sends the frame - that is wire work, and it needs the
-parser, the settings snapshot and the #329 detection next to it. What is here
-is everything around it that only concerns this one channel.
+The frame itself goes out through the coordinator's set_airco(), which holds
+the parser, the settings snapshot and the #329 detection; async_request() here
+drives it. Everything around that only concerns this one channel.
 """
 
 from __future__ import annotations
@@ -37,7 +37,11 @@ from pywfrac import (
     SERVICE_DATA_PROTECTION_RAW,
     SERVICE_DATA_SILENT_OPERATION,
     Aircon,
+    AirconCommands,
     ServiceDataRefusals,
+    WfRacCommandError,
+    WfRacError,
+    WfRacWriteRefusedError,
     hot_start_possible,
 )
 
@@ -50,6 +54,22 @@ if TYPE_CHECKING:
     from .coordinator import Device
 
 _LOGGER = logging.getLogger(__name__)
+
+# How long the channel stays quiet after a refusal, by consecutive refusal. A
+# unit that refuses operation-data requests renews its write lock with every
+# one of them, so asking again at the normal cadence keeps it locked out; the
+# last step is held for as long as the refusals go on. The first step is just
+# long enough for the module's write lock to run out, so an isolated refusal
+# costs one short pause; the later steps are for a unit that refuses for good.
+SERVICE_DATA_PAUSE_LADDER: Final = (
+    timedelta(seconds=90),
+    timedelta(minutes=15),
+    timedelta(minutes=60),
+)
+
+# A refused request costs a full cycle of every operation-data sensor, and
+# these refusals are transient, so one retry is worth the extra request.
+SERVICE_DATA_RETRY_DELAY = timedelta(seconds=5)
 
 # Operation data is requested for active operation-data entities and costs a
 # second request per poll. It stays on the local network, and on most modules
@@ -123,10 +143,16 @@ SERVICE_DATA_UNANSWERED_LIMIT: Final = 10
 # indefinitely. A unit that keeps refusing the request would otherwise leave
 # entities reporting a frozen number indistinguishable from a live one, which
 # is worse for automations built on them than an honest gap. A code keeps its
-# value for SERVICE_DATA_EXPIRY_FACTOR of its own intervals (see
-# service_data_expiry()); this is that span for a code the table does not know.
+# value for SERVICE_DATA_EXPIRY_FACTOR of its own intervals plus the first
+# pause of the ladder (see service_data_expiry()); this is that span for a code
+# the table does not know. The pause is added because the oldest a value gets
+# before the next request is its interval up to the refusal, plus the pause,
+# plus one poll - an isolated refusal must not turn sensors unknown.
 SERVICE_DATA_EXPIRY_FACTOR: Final = 3
-SERVICE_DATA_MAX_AGE = SERVICE_DATA_EXPIRY_FACTOR * SERVICE_DATA_REQUEST_INTERVAL
+SERVICE_DATA_MAX_AGE = (
+    SERVICE_DATA_EXPIRY_FACTOR * SERVICE_DATA_REQUEST_INTERVAL
+    + SERVICE_DATA_PAUSE_LADDER[0]
+)
 
 # How often each code is worth reading. Fast-moving values and those feeding
 # energy or efficiency figures every poll; slow ones less often, so the slots
@@ -141,9 +167,10 @@ SERVICE_DATA_INTERVALS: Final[dict[int, timedelta]] = {
     SERVICE_DATA_INDOOR_COIL_RAW: SERVICE_DATA_INTERVAL_FAST,
     SERVICE_DATA_INDOOR_COIL_OUTLET_RAW: SERVICE_DATA_INTERVAL_FAST,
     SERVICE_DATA_HOT_GAS_TEMP: SERVICE_DATA_INTERVAL_FAST,
-    SERVICE_DATA_OUTDOOR_COIL_RAW: SERVICE_DATA_INTERVAL_MEDIUM,
+    # A defrost lasts only a few minutes, so the outdoor coil is read every poll.
+    SERVICE_DATA_OUTDOOR_COIL_RAW: SERVICE_DATA_INTERVAL_FAST,
     SERVICE_DATA_HUMIDITY: SERVICE_DATA_INTERVAL_MEDIUM,
-    # A hot start lasts one to four minutes, so anything slower can miss it.
+    # A hot start lasts about two to six minutes, so anything slower can miss it.
     SERVICE_DATA_HOT_START: SERVICE_DATA_INTERVAL_FAST,
     SERVICE_DATA_DISCHARGE_SUPERHEAT_RAW: SERVICE_DATA_INTERVAL_SLOW,
     SERVICE_DATA_PROTECTION_RAW: SERVICE_DATA_INTERVAL_SLOW,
@@ -185,7 +212,10 @@ def service_data_interval(code: int) -> timedelta:
 
 def service_data_expiry(code: int) -> timedelta:
     """How long a code's last value may be carried before it reads unknown."""
-    return SERVICE_DATA_EXPIRY_FACTOR * service_data_interval(code)
+    return (
+        SERVICE_DATA_EXPIRY_FACTOR * service_data_interval(code)
+        + SERVICE_DATA_PAUSE_LADDER[0]
+    )
 
 
 # Fields fed exclusively by those segments.
@@ -207,6 +237,7 @@ SERVICE_DATA_FIELDS = (
     "IndoorCoilOutletTemp",
     "IndoorCoilRaw",
     "IndoorCoilOutletRaw",
+    "OutdoorCoilTemp",
     "OutdoorCoilRaw",
     "DischargeSuperheatRaw",
     "ProtectionRaw",
@@ -242,12 +273,13 @@ RESEARCH_SERVICE_DATA_CODES: Final = (
     0xB0,
     0xD2,
     0xD5,
+    0x05,  # the setpoint the unit works with internally
 )
 RESEARCH_CONTEXT: Final = "research_data"
 
 # Research codes asked in every request once they answer, instead of waiting
-# for their turn in the rotation: 0x0D shows a state for about ten minutes
-# after some heating starts, shorter than one trip through the rotation.
+# for their turn in the rotation: 0x0D shows a state for about two to six
+# minutes after some heating starts, shorter than one trip through the rotation.
 RESEARCH_PINNED_CODES: Final = (0x0D,)
 
 
@@ -356,6 +388,7 @@ SERVICE_DATA_DERIVED_FROM = {
     "IndoorHumidity": "IndoorHumidityRaw",
     "IndoorCoilTemp": "IndoorCoilRaw",
     "IndoorCoilOutletTemp": "IndoorCoilOutletRaw",
+    "OutdoorCoilTemp": "OutdoorCoilRaw",
     "HotGasTemp": "HotGasTempRaw",
 }
 
@@ -363,6 +396,11 @@ SERVICE_DATA_DERIVED_FROM = {
 def service_data_unanswered_issue_id(entry_id: str) -> str:
     """Repair-issue id for a unit that answers operation-data requests empty."""
     return f"service_data_unanswered_{entry_id}"
+
+
+def service_data_refused_issue_id(entry_id: str) -> str:
+    """Repair-issue id for a unit that keeps refusing operation-data requests."""
+    return f"service_data_refused_{entry_id}"
 
 
 class ServiceDataChannel:
@@ -387,6 +425,121 @@ class ServiceDataChannel:
         self._refusals = ServiceDataRefusals()
         self._overdue: set[int] = set()
         self._humidity_sensor_seen = False
+        # Circuit breaker: consecutive refused requests, and until when the
+        # channel stays quiet because of them. Memory only - a reload asks
+        # again, which is also what clears a lock-out the user ended by
+        # power-cycling the unit.
+        self._refusal_streak = 0
+        self._paused_until: datetime | None = None
+
+    @property
+    def paused(self) -> bool:
+        """Whether the channel is standing down after a refusal."""
+        return self._paused_until is not None and dt_util.utcnow() < self._paused_until
+
+    def breaker_state(self) -> dict[str, int | str | bool | None]:
+        """The circuit breaker's state, for the diagnostics."""
+        return {
+            "pause_level": min(self._refusal_streak, len(SERVICE_DATA_PAUSE_LADDER)),
+            "paused_until": (
+                None if self._paused_until is None else self._paused_until.isoformat()
+            ),
+            "consecutive_refusals": self._refusal_streak,
+            "override_released": self._device.external_temperature.suspended,
+        }
+
+    def _holds_unproven(
+        self, regular_codes: tuple[int, ...], research_codes: tuple[int, ...]
+    ) -> bool:
+        """Whether a request held a code the unit has never answered."""
+        return self._refusals.has_unproven(regular_codes) or any(
+            self._device.research_data.states.get(code) != "ok"
+            for code in research_codes
+        )
+
+    def _note_request_refused(self, *, during_pause: bool, unproven: bool) -> None:
+        """Back off after a refused request, one step further each time.
+
+        Not before the unit has answered once: a module that has never
+        reported anything is the first-answer case handled elsewhere, and
+        pausing it would hide the one request that could prove it works. Nor
+        for a request that held a code the unit never answered: a unit
+        without that code refuses the whole request, which the per-code
+        suspicion above already isolates, and is no lock-out.
+
+        A refused carrier-only request means even the minimal frame is not
+        accepted, so the override is released - the unit goes back to its own
+        sensor instead of regulating on a value that can no longer be
+        refreshed.
+        """
+        if self._last_response is None or unproven:
+            return
+        self._refusal_streak += 1
+        level = min(self._refusal_streak, len(SERVICE_DATA_PAUSE_LADDER))
+        pause = SERVICE_DATA_PAUSE_LADDER[level - 1]
+        self._paused_until = dt_util.utcnow() + pause
+        name = self._device.device_name
+        feed = self._device.external_temperature
+        if during_pause and feed.needs_frame:
+            feed.suspend()
+            _LOGGER.info(
+                "[%s] refused even the request carrying the room temperature "
+                "from the indoor temperature source; the unit is back on its "
+                "own sensor until it answers again",
+                name,
+            )
+        if level < len(SERVICE_DATA_PAUSE_LADDER):
+            _LOGGER.debug(
+                "[%s] refused an operation-data request; pausing the channel "
+                "for %.0f minutes",
+                name,
+                pause.total_seconds() / 60,
+            )
+            return
+        if self._refusal_streak == len(SERVICE_DATA_PAUSE_LADDER):
+            _LOGGER.info(
+                "[%s] keeps refusing operation-data requests; its diagnostic "
+                "sensors stay unknown and it is asked only once an hour now. "
+                "Power-cycling the unit clears the lock-out",
+                name,
+            )
+            ir.async_create_issue(
+                self._device.hass,
+                DOMAIN,
+                service_data_refused_issue_id(self._device.entry_id),
+                data={"entry_id": self._device.entry_id},
+                is_fixable=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="service_data_refused",
+                translation_placeholders={"device_name": name},
+            )
+
+    def _note_request_answered(self, *, during_pause: bool) -> None:
+        """Lift the pause and re-arm the override once a request is answered.
+
+        An answer to the carrier-only request sent during a pause says nothing
+        about the full request, so it leaves the ladder alone.
+        """
+        if during_pause or (self._refusal_streak == 0 and self._paused_until is None):
+            return
+        if self._refusal_streak >= len(SERVICE_DATA_PAUSE_LADDER):
+            _LOGGER.info(
+                "[%s] answers operation-data requests again",
+                self._device.device_name,
+            )
+            ir.async_delete_issue(
+                self._device.hass,
+                DOMAIN,
+                service_data_refused_issue_id(self._device.entry_id),
+            )
+        else:
+            _LOGGER.debug(
+                "[%s] answers operation-data requests again",
+                self._device.device_name,
+            )
+        self._refusal_streak = 0
+        self._paused_until = None
+        self._device.external_temperature.resume()
 
     @property
     def supported(self) -> bool:
@@ -395,9 +548,10 @@ class ServiceDataChannel:
         False only after SERVICE_DATA_UNANSWERED_LIMIT requests it accepted and
         answered without a single segment. The sensors fed by that channel say
         unavailable rather than unknown then: unknown means "no reading right
-        now", and this is "there will not be one".
+        now", and this is "there will not be one". The same
+        goes for a unit the user switched operation data off for.
         """
-        return not self._unsupported
+        return not self._unsupported and self._device.service_data_enabled
 
     @property
     def last_response(self) -> datetime | None:
@@ -630,7 +784,7 @@ class ServiceDataChannel:
     def carry_forward(self, new_airco: Aircon) -> None:
         """Carry the extension segments forward, as home/leave mode is.
 
-        Same rationale as Device._carry_forward_home_leave_mode(): the unit
+        Same rationale as HomeLeaveMode.carry_forward(): the unit
         reports these extension segments exactly once, so without this the
         sensors would flash the real value for one update cycle and then
         revert to unknown.
@@ -740,3 +894,140 @@ class ServiceDataChannel:
             self._device.device_name,
             limit.total_seconds(),
         )
+
+    async def async_request(
+        self,
+        service_data_codes: tuple[int, ...],
+        research_codes: tuple[int, ...] = (),
+    ) -> None:
+        """Ask the unit for operation-data segments.
+
+        Offset from the poll and retried once if the unit refuses it (see
+        SERVICE_DATA_REQUEST_OFFSET). Sends directly rather than through
+        async_queue_command() so the refusal is visible here: a queued command
+        is flushed by a detached task that deliberately swallows its errors.
+        """
+        during_pause = self.paused
+        await asyncio.sleep(self.offset.total_seconds())
+        # What the frame carries depends on the module: no set-bits at all
+        # without the #329 quirk, a full command with it (see
+        # RacParser.status_request_to_byte). Byte 5 goes out either way,
+        # having no set-bit to leave out, which is how an active external
+        # temperature override stays alive between commands - and what makes
+        # this request a write in the strict sense, for which the backdated
+        # timestamp below gives back part of the lock.
+        if (
+            self._device.status_request_carries_state
+            and not await self._device.async_read_before_echo()
+        ):
+            return
+        if not self._device.status_request_is_allowed():
+            # Re-checked after the sleep, not only when the request was
+            # scheduled: the offset is up to half a minute, and the unit going
+            # off inside it is exactly the window this protects.
+            _LOGGER.debug(
+                "Skipping the operation-data request for [%s]: it is either "
+                "not sent to this unit at all, or the unit is off and the "
+                "request would carry that state back to it",
+                self._device.device_name,
+            )
+            return
+        params = {AirconCommands.ServiceDataStatusRequest: service_data_codes}
+        timestamp_offset = -round(
+            self._device.service_data_stamp_backdate().total_seconds()
+        )
+        # _carry_forward_service_data() moves this whenever a segment arrives,
+        # so comparing it across the request says whether this one was answered
+        # - which the state itself cannot, the previous reading being carried
+        # forward into it.
+        answered_before = self.last_response
+        regular_codes = tuple(c for c in service_data_codes if c not in research_codes)
+        for attempt in (1, 2):
+            try:
+                await self._device.set_airco(
+                    params,
+                    log_failure=False,
+                    timestamp_offset=timestamp_offset,
+                    is_status_request=True,
+                    retry_when_locked=False,
+                )
+                if attempt > 1:
+                    _LOGGER.debug("Service data request succeeded on retry")
+                if regular_codes:
+                    self.note_whether_anything_answered(answered_before)
+                if research_codes and self._device.airco is not None:
+                    self._device.research_data.note_answer(self._device.airco)
+                self.note_offset_survived()
+                self._note_request_answered(during_pause=during_pause)
+                # Notify, but deliberately not through async_set_updated_data():
+                # that resets the refresh timer, and this runs half a cycle
+                # after the poll - every cycle - so it would push the next poll
+                # to 90s and keep doing so, silently turning the documented
+                # 60s cadence into something else. Listeners get the fresh
+                # state (set_airco() has already stored it) without the
+                # schedule moving.
+                self._device.async_update_listeners()
+                # Not an else block: the two handlers below are what decide
+                # whether the loop runs again, and splitting the success path
+                # away from them would put that decision in two places.
+                return  # noqa: TRY300
+            except WfRacWriteRefusedError as ex:  # noqa: PERF203
+                # The unit's answer to a code it does not know - or a foreign
+                # write lock, which the refusal limits allow for.
+                unproven = self._holds_unproven(regular_codes, research_codes)
+                if research_codes:
+                    self._device.research_data.note_refused(research_codes)
+                self.note_refused(regular_codes)
+                self._note_request_refused(during_pause=during_pause, unproven=unproven)
+                # Someone else may hold the write lock. Unlike a user command
+                # this is not worth contesting: give the cycle up immediately
+                # rather than retrying into a lock we would only be renewing
+                # for ourselves if we won it. set_airco()'s own wait-and-retry
+                # is off for this call (retry_when_locked=False), or the
+                # refusal would arrive here already contested.
+                _LOGGER.debug(
+                    "Service data request declined for [%s], skipping this cycle: %s",
+                    self._device.device_name,
+                    ex,
+                )
+                return
+            except WfRacCommandError as ex:
+                if attempt == 1:
+                    # A refusal here is the module saying the request came too
+                    # close to something else, which is exactly what the offset
+                    # is for - so widen it, whether or not the retry gets
+                    # through.
+                    self.widen_offset()
+                    _LOGGER.debug("Service data request refused (%s); retrying", ex)
+                    await asyncio.sleep(SERVICE_DATA_RETRY_DELAY.total_seconds())
+                    continue
+                self._note_request_refused(
+                    during_pause=during_pause,
+                    unproven=self._holds_unproven(regular_codes, research_codes),
+                )
+                # Debug, not a warning: the module refuses these requests
+                # transiently and a single skipped cycle changes nothing the
+                # user can see - the values survive their expiry. The
+                # warning belongs where they actually expire, see
+                # _note_service_data_expired().
+                _LOGGER.debug(
+                    "Service data request refused twice, skipping this cycle "
+                    "for [%s]: %s",
+                    self._device.device_name,
+                    ex,
+                )
+            except (WfRacError, KeyError, TypeError, ValueError) as ex:
+                # Unreachable or unparseable: the poll itself reports that, and
+                # this request is an optional extra on top of it. Still logged:
+                # with an external temperature source this request is what
+                # carries the override, and a lost one shows up only as the
+                # unit falling back to its own sensor.
+                _LOGGER.debug(
+                    "Service data request failed for [%s], skipping this cycle: %s: %s",
+                    self._device.device_name,
+                    type(ex.__cause__ or ex).__name__,
+                    ex,
+                )
+                return
+        # Entities keep their previous operation-data values on a skipped cycle
+        # (see _carry_forward_service_data), so there is nothing to push here.

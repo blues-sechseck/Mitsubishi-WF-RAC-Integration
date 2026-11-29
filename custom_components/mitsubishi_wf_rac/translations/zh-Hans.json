@@ -129,6 +129,17 @@
       "title": "{device_name} 无法提供运行数据",
       "description": "压缩机、电流、各温度和 EEV 开度的诊断传感器，通过每分钟一次的额外请求读取。这台机组接受并回应该请求，却从未在其中返回过任何一个数据段——因此无论请求是什么样子，这些传感器都不会有数值。\n\nHome Assistant 已停止询问。传感器现在显示为不可用而非未知，这是诚实的区别：读数不是迟到了，而是根本没有。您可以在此设备上停用它们；不会损失任何东西，只是从视图中移除。\n\n其余一切不受影响——开关机、模式、温度、风量和导风板都是普通命令，不走这个通道。集成选项中设置的室内温度来源也继续有效：它搭载在同一个请求上，而该请求仍会为它发出。\n\n重新加载集成会再试一次，以防这只是暂时的。"
     },
+    "service_data_refused": {
+      "title": "{device_name} 一再拒绝运行数据请求",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "关闭 {device_name} 的运行数据？",
+            "description": "这台机组一再拒绝运行数据请求，而每个被拒绝的请求都会让它的写入锁继续计时，所以反复询问只会拖长问题。Home Assistant 现在每小时只询问一次。\n\n若要彻底不再询问，请确认此修复：集成会重新加载，并为这台机组关闭运行数据。代价是：由该请求供数的诊断传感器（压缩机频率、运行电流、排气温度、EEV 开度和换热器温度）不再更新，集成选项中配置的室内温度来源也不再传给机组，因为两者都需要运行数据。其余一切不受影响。可在集成选项中通过“请求运行数据”重新开启。\n\n若不处理此修复，给机组断电约一分钟即可解除锁定；Home Assistant 随后会自行恢复运行数据，此修复也会消失。"
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} 不接受室温输入",
       "description": "该设备不上报室温，也会忽略发送给它的室温，因此在此集成选项中设置的室内温度来源不起作用，也不会为此发送任何内容。您可以在选项中移除该来源；集成重新加载后，此提示会消失。"
@@ -140,11 +151,13 @@
         "description": "以下是你可以为此空调更改的选项。",
         "data": {
           "availability_retry_limit": "重试次数上限",
-          "firmware_update_check": "检查固件更新"
+          "firmware_update_check": "检查固件更新",
+          "service_data_requests": "请求运行数据"
         },
         "data_description": {
           "availability_retry_limit": "连续多少次轮询失败后将空调标记为不可用。最小值 3 在 60 秒轮询间隔下约为三分钟，足以熬过模块每小时一次的 Wi-Fi 重新连接。信号较弱时可调高。",
-          "firmware_update_check": "创建一个固件更新实体，将模块的版本与制造商的服务器进行比较。这是本集成唯一的对外网络连接——保持关闭即可完全本地运行。"
+          "firmware_update_check": "创建一个固件更新实体，将模块的版本与制造商的服务器进行比较。这是本集成唯一的对外网络连接——保持关闭即可完全本地运行。",
+          "service_data_requests": "关闭：不向这台机组发送运行数据请求。诊断传感器和室内温度来源都需要运行数据。"
         },
         "title": "WF-RAC 选项",
         "sections": {
@@ -153,12 +166,16 @@
             "description": "把你真正在意的位置测得的室温交给空调，取代它自己回风口处的读数。",
             "data": {
               "external_temperature_source": "传感器",
+              "external_temperature_fallback_source": "备用传感器",
+              "external_temperature_fallback_offset": "备用传感器偏移",
               "overshoot_cool": "制冷过冲",
               "overshoot_dry": "除湿过冲",
               "overshoot_heat": "制热过冲"
             },
             "data_description": {
               "external_temperature_source": "空调按这个传感器的读数调节。留空即可让它回到自己的传感器；读数为 unavailable 或 unknown 时，也会在下一帧回退。制热时大多数机器会自行在设定值上加 2 °C，房间里的传感器会让这一点显现出来；如何在机器上关闭它，见 README。",
+              "external_temperature_fallback_source": "主传感器为 unavailable 或 unknown 时改用它。未设置时，空调在那段时间回到自己的传感器。仅在已设置主传感器时生效。",
+              "external_temperature_fallback_offset": "在把读数交给空调之前加到备用传感器的读数上，适用于读数比主传感器偏高或偏低的传感器。没有备用传感器时不起作用。",
               "overshoot_cool": "空调停机前房间越过设定值的幅度。设为 22 °C，房间稳定在 21.5 °C：填 0.5。默认从 0.5 开始，因为目前测过的机器都需要这个值——看看你自己的房间稳定在哪里再调整。若反而停得太早、始终不够凉，请填负数。仅在制冷模式生效——除湿有自己的字段，自动模式下机器直接使用你的读数。",
               "overshoot_dry": "除湿同理：它同样制冷，符号也相同。初始值为 0：目前唯一测过的机器在这个模式下正好停在设定值上，只是调节范围比制冷更宽。如果你的房间越过了设定值，设定一个目标温度，等房间稳定下来，再填入超出的度数。",
               "overshoot_heat": "制热同理：房间高于设定值填正数，低于设定值填负数。"
@@ -404,6 +421,9 @@
       "indoor_coil_outlet_raw": {
         "name": "室内换热器出口温度（原始）"
       },
+      "outdoor_coil_temp": {
+        "name": "室外换热器温度"
+      },
       "outdoor_coil_raw": {
         "name": "室外换热器温度（原始）"
       },
@@ -418,6 +438,15 @@
       },
       "research_data": {
         "name": "研究数据"
+      },
+      "defrost_count": {
+        "name": "除霜次数"
+      },
+      "last_defrost_duration": {
+        "name": "上次除霜时长"
+      },
+      "last_defrost": {
+        "name": "上次除霜"
       }
     },
     "binary_sensor": {

@@ -76,6 +76,17 @@
       "title": "No {device_name} nav pieejami darbības dati",
       "description": "Diagnostikas sensori kompresoram, strāvai, temperatūrām un EEV pozīcijai tiek nolasīti ar papildu pieprasījumu reizi minūtē. Šī ierīce pieņem pieprasījumu un atbild uz to, taču tajā nekad nav atgriezusi nevienu segmentu — tāpēc šie sensori nekad nerādītu vērtību, lai kā arī pieprasījums izskatītos.\n\nHome Assistant ir pārtraucis jautāt. Sensori tagad rāda nepieejams, nevis nezināms, un tā ir godīga atšķirība: rādījums nav kavējies, tā vienkārši nav. Varat tos atspējot šajā ierīcē; nekas netiek zaudēts, un tie pazūd no redzesloka.\n\nViss pārējais nav ietekmēts — ieslēgšana/izslēgšana, režīms, temperatūra, ventilators un žalūzijas ir parastas komandas un šo kanālu neizmanto. Arī integrācijas opcijās norādītais iekštelpu temperatūras avots turpina darboties: tas ceļo ar to pašu pieprasījumu, kas tā dēļ joprojām tiek sūtīts.\n\nIntegrācijas pārlādēšana liek mēģināt vēlreiz, ja tā bija īslaicīga problēma."
     },
+    "service_data_refused": {
+      "title": "{device_name} atkārtoti noraida darbības datu pieprasījumus",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Izslēgt darbības datus ierīcei {device_name}?",
+            "description": "Šī ierīce atkārtoti noraida darbības datu pieprasījumus, un katrs noraidītais pieprasījums pagarina tās rakstīšanas bloķējumu, tāpēc jautāt vēlreiz tikai pagarina problēmu. Home Assistant tagad jautā tikai reizi stundā.\n\nLai vispār pārtrauktu jautāt, iesniedziet šo labojumu: integrācija pārlādējas, un šai ierīcei darbības dati tiek izslēgti. Ko tas maksā: diagnostikas sensori, ko baro šis pieprasījums (kompresora frekvence, darba strāva, karstās gāzes temperatūra, EEV pozīcija un siltummaiņu temperatūras), vairs netiek atjaunināti, un integrācijas opcijās norādītais iekštelpu temperatūras avots ierīcei vairs netiek nodots, jo abiem vajadzīgi darbības dati. Viss pārējais nav ietekmēts. To var atkal ieslēgt integrācijas opcijās ar iestatījumu „Pieprasīt darbības datus”.\n\nJa šo labojumu neaiztiekat, ierīces izslēgšana uz minūti, atvienojot to no strāvas, bloķējumu atceļ. Home Assistant darbības datus atsāk pats, un labojums pazūd."
+          }
+        }
+      }
+    },
     "external_temperature_unsupported": {
       "title": "{device_name} nepieņem telpas temperatūru",
       "description": "Šī ierīce nesniedz telpas temperatūru un ignorē tai nosūtīto, tāpēc šīs integrācijas opcijās norādītajam iekštelpu temperatūras avotam nav nekādas ietekmes, un tā dēļ netiek sūtīts nekas. Avotu varat noņemt opcijās; šis ziņojums pazudīs pēc integrācijas pārlādēšanas."
@@ -87,11 +98,13 @@
         "description": "Zemāk ir opcijas, ko varat mainīt šim gaisa kondicionierim.",
         "data": {
           "availability_retry_limit": "Atkārtojumu ierobežojums",
-          "firmware_update_check": "Pārbaudīt programmaparatūras atjauninājumus"
+          "firmware_update_check": "Pārbaudīt programmaparatūras atjauninājumus",
+          "service_data_requests": "Pieprasīt darbības datus"
         },
         "data_description": {
           "availability_retry_limit": "Neveiksmīgu aptauju skaits pēc kārtas, pirms gaisa kondicionieris tiek atzīmēts kā nepieejams. Minimālie trīs ir aptuveni trīs minūtes pie 60 sekunžu aptaujas intervāla — pietiekami, lai pārdzīvotu moduļa ik stundu notiekošo WiFi atkārtoto pieslēgšanos. Palieliniet to pie vāja savienojuma.",
-          "firmware_update_check": "Pievieno programmaparatūras atjauninājuma entitāti, kas salīdzina moduļa versiju ar ražotāja serveri. Tas ir vienīgais izejošais interneta savienojums, ko veido integrācija — atstājiet izslēgtu, lai viss paliktu pilnībā lokāls."
+          "firmware_update_check": "Pievieno programmaparatūras atjauninājuma entitāti, kas salīdzina moduļa versiju ar ražotāja serveri. Tas ir vienīgais izejošais interneta savienojums, ko veido integrācija — atstājiet izslēgtu, lai viss paliktu pilnībā lokāls.",
+          "service_data_requests": "Izslēgts: šai ierīcei netiek sūtīti darbības datu pieprasījumi. Diagnostikas sensoriem un iekštelpu temperatūras avotam tie ir vajadzīgi."
         },
         "title": "WF-RAC opcijas",
         "sections": {
@@ -100,12 +113,16 @@
             "description": "Nodot ierīcei telpā izmērītu telpas temperatūru, nevis to, ko tā nolasa pie sava atgaisa režģa.",
             "data": {
               "external_temperature_source": "Sensors",
+              "external_temperature_fallback_source": "Rezerves sensors",
+              "external_temperature_fallback_offset": "Rezerves sensora nobīde",
               "overshoot_cool": "Pārsniegums dzesēšanā",
               "overshoot_dry": "Pārsniegums sausināšanā",
               "overshoot_heat": "Pārsniegums apsildē"
             },
             "data_description": {
               "external_temperature_source": "Ierīce regulē pēc šī sensora. Atstājiet tukšu, lai ierīci atgrieztu pie sava sensora. Nepieejami vai nezināmi stāvokļi dara to pašu nākamajā kadrā. Apsildes režīmā lielākā daļa ierīču pašas pieskaita iestatījumam 2 °C, kas kļūst redzams, ja sensors atrodas telpā — README paskaidro, kā to izslēgt ierīcē.",
+              "external_temperature_fallback_source": "Tiek izmantots, kamēr galvenais sensors ir nepieejams vai nezināms. Bez tā ierīce tad atgriežas pie sava sensora. Darbojas tikai tad, ja ir iestatīts galvenais sensors.",
+              "external_temperature_fallback_offset": "Tiek pieskaitīta rezerves sensora rādījumam, pirms tas nonāk pie ierīces, sensoram, kas rāda augstāk vai zemāk par galveno. Bez rezerves sensora nav nekādas ietekmes.",
               "overshoot_cool": "Cik tālu telpa aiziet pāri jūsu iestatījumam, pirms ierīce apstājas. Iestatiet 22 °C, un telpa nostabilizējas pie 21,5 °C: ievadiet 0,5. Sākuma vērtība ir 0,5, jo tas ir nepieciešams līdz šim izmērītajām ierīcēm — pārbaudiet, kur nostabilizējas jūsu telpa, un pielāgojiet. Ja tā tā vietā apstājas par agru un nekad nekļūst pietiekami auksta, ievadiet negatīvu skaitli. Ceturtdaļgrādi ir smalkākais solis, kas sasniedz ierīci. Attiecas tikai uz dzesēšanas režīmu — sausināšanai ir savs lauks, un režīmā auto ierīcei tiek nodots jūsu rādījums bez korekcijas.",
               "overshoot_dry": "Tas pats sausināšanai, kas arī dzesē un ņem to pašu zīmi. Sākas ar 0: vienīgā šajā režīmā izmērītā ierīce nonāca pie sava iestatījuma, ar platāku joslu nekā dzesēšanā. Ja jūsējā iet tam pāri, iestatiet mērķi, ļaujiet telpai nostabilizēties un ievadiet, cik tālu telpa pārsniedza.",
               "overshoot_heat": "Tas pats apsildei, un tikai apsildes režīmā: pozitīvs, ja telpa nonāk virs jūsu iestatījuma, negatīvs, ja apstājas zem tā."
@@ -287,6 +304,9 @@
       "indoor_coil_outlet_raw": {
         "name": "Iekštelpu siltummaiņa izejas temperatūra (neapstrādāta)"
       },
+      "outdoor_coil_temp": {
+        "name": "Ārējā siltummaiņa temperatūra"
+      },
       "outdoor_coil_raw": {
         "name": "Ārējā siltummaiņa temperatūra (neapstrādāta)"
       },
@@ -301,6 +321,15 @@
       },
       "research_data": {
         "name": "Pētījuma dati"
+      },
+      "defrost_count": {
+        "name": "Atsaldēšanas cikli"
+      },
+      "last_defrost_duration": {
+        "name": "Pēdējās atsaldēšanas ilgums"
+      },
+      "last_defrost": {
+        "name": "Pēdējā atsaldēšana"
       }
     },
     "update": {
