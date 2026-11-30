@@ -30,6 +30,7 @@ from pywfrac import (
     SERVICE_DATA_OPERATING_CURRENT,
     SERVICE_DATA_OUTDOOR_COIL_RAW,
     SERVICE_DATA_PROTECTION_RAW,
+    AccountManagementVersion,
     Aircon,
     AirconCommands,
     AirconStat,
@@ -1658,6 +1659,34 @@ async def test_rising_expires_after_our_unanswered_write_is_not_foreign_activity
     assert device.foreign_activity is False
 
 
+async def test_an_unanswered_write_under_v2_claims_the_one_second_deadline(
+    device, freezer
+):
+    """Under account management V2 the write lock runs one second, so that is
+    the deadline a lost answer leaves behind.
+    """
+    freezer.move_to("2026-10-18 12:08:15+00:00")
+    device._api.account_management_version = AccountManagementVersion.V2
+    device._api.get_aircon_stats.return_value = _stats_response_with_expires(
+        OFF_PAYLOAD, 1_000
+    )
+    await device.update()
+    device._api.send_airco_command = AsyncMock(
+        side_effect=WfRacMalformedResponseError("not JSON")
+    )
+
+    with pytest.raises(WfRacError):
+        await device.set_airco({AirconCommands.Operation: True}, log_failure=False)
+
+    deadline = round(dt_util.utcnow().timestamp()) + 1
+    device._api.get_aircon_stats.return_value = _stats_response_with_expires(
+        OFF_PAYLOAD, deadline
+    )
+    await device.update()
+
+    assert device.foreign_activity is False
+
+
 async def test_unanswered_write_does_not_cover_another_deadline(device, freezer):
     """An unanswered write claims only the deadline it could have left - a rise
     to any other value is still somebody else's.
@@ -1810,6 +1839,17 @@ async def test_service_data_stamps_honestly_right_after_our_own_command(device):
         device.service_data_stamp_backdate()
         == coordinator_module.SERVICE_DATA_STAMP_BACKDATE
     )
+
+
+async def test_service_data_is_never_backdated_under_v2(device):
+    """A backdated request would read any write of the last minute as a lock
+    still running, and the V2 lock has nothing to give up anyway.
+    """
+    device._api.account_management_version = AccountManagementVersion.V2
+    device._last_command_at = None
+
+    assert device.service_data_stamp_backdate() == timedelta(0)
+    assert device.write_lock_seconds == 1
 
 
 async def test_a_real_command_records_its_time_for_the_backdate_guard(
