@@ -232,9 +232,18 @@ and `getDeviceInfo` stay exactly as in §2.3, `apiVer` `"1.0"` and your own
 | `deleteAccountInfo` | `"2.0"` | the unit's MAC | `accountId` = the unit's MAC |
 
 The MAC is `contents.macAddress` from `getDeviceInfo`, sent exactly as the unit
-returns it. `[APP]` The app's own traffic on 010/142 shows `setAirconStat` with
-`apiVer` `"2.0"` and `opemode: 0` answered with `result: 0`, and the two read
-commands still at `"1.0"`. `[UR]`
+returns it. It is the same string as the `airconId`. `[APP]` `[UR]` The app's own
+traffic on 010/142 shows two `setAirconStat` requests with exactly that value as
+`operatorId`, `apiVer` `"2.0"` and `opemode: 0`, answered with `result: 0`. The
+read commands still go out at `"1.0"` with the app's own 36-character UUID, and
+`deviceId` stays the same across all of them. `[UR]`
+
+**The write lock looks different under V2.** The same captured writes came back
+with `updatedBy: "local"` and `expires` = `timestamp` + **1 s**, not the
+60 seconds of §2.7. `[UR]` Whether a second client is now free to write right
+away, or the lock still applies between different `deviceId`s, is not tested.
+`[INF]` Until it is, plan for §2.7 as before: do not rely on `expires` alone to
+spot another writer on this firmware.
 
 **How the old format is refused.** On `WCBN4612L` 054 the handlers of all three
 write commands compare `apiVer` against `"2.0"` before they look at any
@@ -284,7 +293,8 @@ that look like a flaky network.
 ### 2.7 The 60-second write lock — the one that catches everyone
 
 An applied `setAirconStat` grants its sender **60 seconds of exclusive write
-access**. Everyone else is refused for the duration. `[FW]` The check sits at the
+access**. Everyone else is refused for the duration. `[FW]` On firmware with
+account management V2 the module reported only one second (§2.5). `[UR]` The check sits at the
 head of the handler:
 
 ```
