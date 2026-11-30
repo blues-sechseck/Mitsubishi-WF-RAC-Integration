@@ -21,7 +21,7 @@ silently upgrade them.
 | --- | --- |
 | `[HW]` | Observed on real hardware (SRK20ZS-WF and SRK35ZS-WF on one multi-split, firmware `WF-RAC-HTTPS 025/200`) |
 | `[FW]` | Read out of a firmware image (module or bridge MCU), static analysis |
-| `[APP]` | Read out of the official Smart M-Air app (version 1.4.009) |
+| `[APP]` | Read out of the official Smart M-Air app (version 1.4.009; account management V2 from 1.6.001) |
 | `[EXT]` | External project documentation, chiefly [MHI-AC-Trace](https://github.com/absalom-muc/MHI-AC-Trace) / [MHI-AC-Ctrl](https://github.com/absalom-muc/MHI-AC-Ctrl) |
 | `[UR]` | Reported by a user on hardware I do not have. One report unless it says otherwise |
 | `[INF]` | Inference from the above. Plausible, **not** tested |
@@ -118,7 +118,7 @@ and an empty string is not rejected `[INF]`.
 | Field | JSON type | Checked how |
 | --- | --- | --- |
 | `command` | string | present; then dispatched |
-| `apiVer` | string | present — **the value is never compared.** The literal `"1.0"` exists in the image only for *emitting* responses. Any string passes |
+| `apiVer` | string | present. On older firmware **the value is never compared**: the literal `"1.0"` exists in the image only for *emitting* responses, and any string passes. Newer firmware requires `"2.0"` on the three write commands (§2.5, account management V2) |
 | `operatorId` | string | present here; `setAirconStat` additionally validates it against the stored accounts (§2.5) |
 | `deviceId` | string | present; logged (`deviceId_value=%s`) and passed on to the command handler |
 | `timestamp` | number | present **and non-zero** |
@@ -139,6 +139,7 @@ MQTT `aggTm` stamp come from. Send a real Unix timestamp in seconds; sending
 garbage will skew the device's notion of time.
 
 Responses carry `command`, `apiVer: "1.0"`, `result` and `contents`. `[FW]`
+The request side differs on newer firmware: see account management V2 in §2.5.
 
 ### 2.4 Endpoints
 
@@ -197,6 +198,72 @@ them wrong.
 
    A fifth client can still read everything; it is writing that a full table
    denies it.
+
+#### Account management V2 (firmware from November 2026)
+
+Since 30 November 2026 the app offers new firmware on all three branches, and
+it changes how a client identifies itself. **On this firmware, commands in the
+old format are refused while reading keeps working.** A client that only
+updates its library and keeps the old envelope sees exactly that: state comes
+in, every command bounces.
+
+| `firmType` | Wireless / MCU | Account management |
+| --- | --- | --- |
+| `WF-RAC` | 010 / **142** | V2 (only the MCU changed) |
+| `WF-RAC-HTTPS` | **033** / **222** | V2 |
+| `WCBN4612L` | **054** / 999 | V2 |
+
+**Which format a unit needs.** The app decides per unit from the versions in
+`getDeviceInfo` `[APP]`:
+
+- units the app treats as ZT (model id 3, `state[0] & 0x7F`, §4.1): V2 when
+  the wireless version is 40 or higher;
+- every other unit: V2 when the MCU version is 140–199 or 220–299;
+- otherwise V1, which is everything in §2.3 and the rules above.
+
+**What changes under V2.** Only the three write commands move. `getAirconStat`
+and `getDeviceInfo` stay exactly as in §2.3, `apiVer` `"1.0"` and your own
+`operatorId` included. `[APP]` `[UR]`
+
+| Command | `apiVer` | `operatorId` | `contents` |
+| --- | --- | --- | --- |
+| `setAirconStat` | `"2.0"` | the unit's MAC | as before; plus a top-level `"opemode": 0` (0 = local, 1 = cloud) |
+| `updateAccountInfo` | `"2.0"` | the unit's MAC | `accountId` = the unit's MAC, otherwise as before |
+| `deleteAccountInfo` | `"2.0"` | the unit's MAC | `accountId` = the unit's MAC |
+
+The MAC is `contents.macAddress` from `getDeviceInfo`, sent exactly as the unit
+returns it. `[APP]` The app's own traffic on 010/142 shows `setAirconStat` with
+`apiVer` `"2.0"` and `opemode: 0` answered with `result: 0`, and the two read
+commands still at `"1.0"`. `[UR]`
+
+**How the old format is refused.** On `WCBN4612L` 054 the handlers of all three
+write commands compare `apiVer` against `"2.0"` before they look at any
+account, and answer `result: 20` without acting. `[FW]` So a slot you already
+hold does not help. `WF-RAC` 010/142 answers `updateAccountInfo` in the old
+format with `result: 20` too `[UR]`, although its wireless image is unchanged.
+`WF-RAC-HTTPS` 033/222 refuses `setAirconStat` in the old format with
+`result: 2` `[UR]`, the same code as an unknown `operatorId`.
+
+**What this means for a client:**
+
+- **Pick the format from the firmware, not by trial.** Read `getDeviceInfo`,
+  apply the rule above, and register once in that format. Check again when the
+  reported versions change: a unit can be updated while your client runs.
+- **Treat `result: 20` on registration as "wrong format"** and retry once in
+  the other one; that covers units the rule misses. Do not switch on `1`, `11`
+  or `12`. Those are the write lock (§2.7) and say nothing about the format.
+- **Everyone shares one account.** Under V2 every client registers the same
+  id, so there is no "table full" and no orphaned slot from an old phone. The
+  flip side: the unit can no longer tell clients apart by `operatorId`, only by
+  `opemode`. `[INF]`
+- **Do not delete the account when your client is removed.** Under V2,
+  `deleteAccountInfo` removes the entry the app and every other client use as
+  well. Removing the unit in the app does the same to you. `[APP]`
+- The MAC is no secret. It is in the mDNS name and in `getDeviceInfo`, which
+  needs no registration. V2 is not an access control. `[FW]` `[HW]`
+
+Please note: the update is one-way (§8), so a unit on this firmware stays on
+V2.
 
 ### 2.6 Rate limiting
 
@@ -1403,6 +1470,11 @@ people up constantly when comparing notes across units.
 | `WF-RAC-HTTPS` | 025 | 200 |
 | `WCBN4612L` | 029 | 999 |
 
+Since 30 November 2026 the app offers `WF-RAC` 010/142, `WF-RAC-HTTPS` 033/222
+and `WCBN4612L` 054/999. All three need account management V2 (§2.5). A unit on
+this firmware does not go back to an older one, so the update cannot be
+undone. `[FW]`
+
 Both numbers are reported by `getDeviceInfo` as `wireless`/`mcu`, alongside
 `firmType` (one `WCBN4612L` unit omitted the `mcu` key `[UR]`). Quote all three when reporting a problem — the pair alone is
 ambiguous.
@@ -1431,6 +1503,7 @@ things are worth knowing before anyone goes looking:
 | Why is my accumulated energy total lower than my electricity meter? | The counter reports whole 0.25 kWh steps only, and each power-on discards the unreported remainder — about 0.125 kWh per run (§5.2). |
 | How do I tell "unit is on" from "compressor is actually running"? | `state[9] & 0x02` (§4.6), free in every poll. On a multi-split it answers per indoor unit, unlike compressor frequency. |
 | Why does my client work on one unit and fail on another? | Almost always `airconId` missing (§2.5), TLS too modern (§2.2), or the four account slots being full. |
+| Why does my client read fine but every command is refused since a firmware update? | The unit is on firmware with account management V2 (§2.5). Write commands need `apiVer` `"2.0"` and the unit's MAC as `operatorId`. |
 | Why do my commands get refused right after someone used the app? | The 60-second write lock (§2.7). Wait for `expires` and send again. |
 | Why can nobody else control the unit while my client runs? | Same lock, from the other side: you are renewing it. Anything you send on a cadence — a status request for operation data included — has to leave it lapse. |
 
