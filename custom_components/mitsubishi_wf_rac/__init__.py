@@ -49,6 +49,7 @@ from .foreign_writers import (
     request_stops_unit_issue_id,
     status_request_unsupported_issue_id,
 )
+from .outdoor import OutdoorUnit, is_outdoor_unit_entry, notify_indoor_unit_changed
 from .reduced_status import (
     async_remove_unsupported_entities,
     external_temperature_unsupported_issue_id,
@@ -74,11 +75,22 @@ PLATFORMS = [
 ]
 
 
+# A shared outdoor unit talks to no module: readings only, nothing to set.
+OUTDOOR_UNIT_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+
+
 @dataclass
 class MitsubishiWfRacData:
     """Class for storing runtime data."""
 
     device: Device
+
+
+@dataclass
+class OutdoorUnitData:
+    """Runtime data of a shared outdoor unit's entry (see outdoor.py)."""
+
+    unit: OutdoorUnit
 
 
 type MitsubishiWfRacConfigEntry = ConfigEntry[MitsubishiWfRacData]
@@ -100,6 +112,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Migrate old config entry."""
+
+    if is_outdoor_unit_entry(entry):
+        # Created at the current version and holding none of the keys the
+        # steps below rewrite.
+        return True
 
     if entry.version == 1:
         new_data = entry.data.copy()
@@ -272,6 +289,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MitsubishiWfRacConfigEntry
 ) -> bool:
     """Establish connection with mitsubishi-wf-rac."""
+    if is_outdoor_unit_entry(entry):
+        return await _async_setup_outdoor_unit(hass, entry)
     device: str = entry.data[CONF_HOST]
     if entry.data.get(CONF_STATUS_REQUEST_MODE) == STATUS_REQUEST_STOPPED_LEGACY:
         # Learned state, not configuration, so no entry version for it -
@@ -340,6 +359,8 @@ async def async_setup_entry(
         )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # After the platforms, so the device an outdoor unit links to exists.
+    notify_indoor_unit_changed(hass, entry.entry_id, _device)
 
     if not _device.service_data_enabled:
         ir.async_delete_issue(
@@ -375,6 +396,19 @@ async def async_setup_entry(
         f"{DOMAIN} home leave mode {entry.entry_id}",
     )
 
+    return True
+
+
+async def _async_setup_outdoor_unit(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up a shared outdoor unit.
+
+    Never not ready: its members may load later, or not at all, and it
+    attaches to each as it comes up (SIGNAL_INDOOR_UNIT_CHANGED).
+    """
+    unit = OutdoorUnit(hass, entry)
+    unit.async_start()
+    entry.runtime_data = OutdoorUnitData(unit)
+    await hass.config_entries.async_forward_entry_setups(entry, OUTDOOR_UNIT_PLATFORMS)
     return True
 
 
@@ -436,6 +470,19 @@ async def async_unload_entry(
 ) -> bool:
     """Handle unload of entry."""
 
+    if is_outdoor_unit_entry(entry):
+        unloaded = await hass.config_entries.async_unload_platforms(
+            entry, OUTDOOR_UNIT_PLATFORMS
+        )
+        data = getattr(entry, "runtime_data", None)
+        if unloaded and isinstance(data, OutdoorUnitData):
+            data.unit.async_stop()
+        return unloaded
+
+    # Before the entities go: an outdoor unit reading from this module holds
+    # listeners on its coordinator, which would keep it polling.
+    notify_indoor_unit_changed(hass, entry.entry_id, None)
+
     # Unload entities for this entry/device.
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
@@ -457,6 +504,9 @@ async def async_unload_entry(
         _LOGGER.info("Unloaded entry for device [%s]", entry.title)
     else:
         _LOGGER.warning("Failed to unload entry for device [%s]", entry.title)
+        # Still loaded, so an outdoor unit may go on reading from it.
+        if (data := getattr(entry, "runtime_data", None)) is not None:
+            notify_indoor_unit_changed(hass, entry.entry_id, data.device)
 
     return unload_ok
 
@@ -465,6 +515,10 @@ async def async_remove_entry(
     hass: HomeAssistant, entry: MitsubishiWfRacConfigEntry
 ) -> None:
     """Handle removal of an entry."""
+
+    if is_outdoor_unit_entry(entry):
+        # No module behind it: no account slot to release, no stored trace.
+        return
 
     # Operator and device ids are shared by every entry of one airco, so
     # releasing the account here would free the survivor's slot.

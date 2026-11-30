@@ -7,6 +7,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import MitsubishiWfRacConfigEntry
+from .outdoor import OutdoorUnit, is_outdoor_unit_entry
 from .sensor import is_prerelease_build
 
 # These values let a third party identify or control a unit, so diagnostic
@@ -18,6 +19,12 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: MitsubishiWfRacConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
+    if is_outdoor_unit_entry(entry):
+        unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
+        return {
+            "config_entry": {"version": entry.version},
+            "outdoor_unit": unit.as_dict(),
+        }
     device = entry.runtime_data.device
 
     diagnostics = {

@@ -1,0 +1,532 @@
+"""A shared outdoor unit: which member it reads from, and what it leaves alone.
+
+Members are built the way the other integration tests build a Device - one
+parsed live capture each, the module's API mocked out - and put behind a
+config entry marked as loaded. The outdoor unit's own entry goes through the
+real setup, so its entities are the ones a user gets.
+"""
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pywfrac import SERVICE_DATA_CODE_BY_FIELD
+
+from custom_components.mitsubishi_wf_rac import MitsubishiWfRacData, async_remove_entry
+from custom_components.mitsubishi_wf_rac.config_flow import WfRacConfigFlow
+from custom_components.mitsubishi_wf_rac.const import (
+    CONF_AIRCO_ID,
+    CONF_ENTRY_TYPE,
+    CONF_MEMBERS,
+    DOMAIN,
+    ENTRY_TYPE_OUTDOOR_UNIT,
+)
+from custom_components.mitsubishi_wf_rac.coordinator import Device
+from custom_components.mitsubishi_wf_rac.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
+from custom_components.mitsubishi_wf_rac.outdoor import (
+    OutdoorUnit,
+    notify_indoor_unit_changed,
+    outdoor_unit_identifier,
+)
+from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from tests.unit.live_captures import LIVE_CAPTURES
+
+FREQUENCY = SERVICE_DATA_CODE_BY_FIELD["CompressorFrequency"]
+
+type MemberFactory = Callable[[str, str], Awaitable[tuple[MockConfigEntry, Device]]]
+
+
+@pytest.fixture
+async def member(hass: HomeAssistant) -> AsyncIterator[MemberFactory]:
+    """Build a loaded module entry around one live capture."""
+    built: list[tuple[MockConfigEntry, Device]] = []
+
+    async def _build(name: str, capture: str) -> tuple[MockConfigEntry, Device]:
+        airco_id = f"airco-{len(built)}"
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title=name,
+            data={CONF_AIRCO_ID: airco_id},
+            options={},
+            version=WfRacConfigFlow.VERSION,
+            minor_version=WfRacConfigFlow.MINOR_VERSION,
+        )
+        entry.add_to_hass(hass)
+        device = Device(
+            hass,
+            entry,
+            name,
+            "127.0.0.1",
+            51443,
+            "device-id",
+            "operator-id",
+            airco_id,
+            swing_selects_enabled_default=True,
+        )
+        device._api = AsyncMock()
+        device._api.get_aircon_stats.return_value = {
+            "numOfAccount": 1,
+            "airconStat": LIVE_CAPTURES[capture][0],
+        }
+        assert await device.update()
+        entry.runtime_data = MitsubishiWfRacData(device)
+        entry.mock_state(hass, ConfigEntryState.LOADED)
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={(DOMAIN, airco_id)}
+        )
+        built.append((entry, device))
+        return entry, device
+
+    yield _build
+
+    for entry, device in built:
+        # Not through the real unload: no platform of these was ever set up.
+        entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        await device.async_shutdown()
+
+
+async def _outdoor(hass: HomeAssistant, *members: MockConfigEntry) -> MockConfigEntry:
+    """Set up an outdoor unit over the given module entries."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Outdoor unit",
+        data={
+            CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
+            CONF_MEMBERS: [member.entry_id for member in members],
+        },
+        version=WfRacConfigFlow.VERSION,
+        minor_version=WfRacConfigFlow.MINOR_VERSION,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _unit(entry: MockConfigEntry) -> OutdoorUnit:
+    return entry.runtime_data.unit
+
+
+def _state(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key: str) -> str:
+    entity_id = er.async_get(hass).async_get_entity_id(
+        platform, DOMAIN, f"{DOMAIN}-outdoor-{entry.entry_id}-{key}"
+    )
+    assert entity_id is not None, key
+    state = hass.states.get(entity_id)
+    assert state is not None, entity_id
+    return state.state
+
+
+def _report(device: Device, **fields: object) -> None:
+    """Put readings on a member as a poll would, and tell its listeners."""
+    for name, value in fields.items():
+        setattr(device.airco, name, value)
+    device.async_update_listeners()
+
+
+async def test_reads_from_the_member_that_is_running(
+    hass: HomeAssistant, member: MemberFactory
+):
+    off_entry, off = await member("Bedroom", "off")
+    on_entry, on = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, off_entry, on_entry)
+
+    _report(off, CompressorFrequency=11.0)
+    _report(on, CompressorFrequency=32.7)
+    await hass.async_block_till_done()
+
+    assert _unit(outdoor).source is on
+    assert _state(hass, outdoor, "sensor", "compressor_frequency") == "32.7"
+
+
+async def test_source_stays_until_another_member_ranks_higher(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Two running units poll a few seconds apart and disagree by a step.
+
+    Following whichever updated last would make the reading flicker between
+    them, so the source only changes when it stops being as good as another.
+    """
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    unit = _unit(outdoor)
+    assert unit.source is first
+
+    _report(second, CompressorFrequency=33.0)
+    assert unit.source is first
+
+    _report(first, Operation=False)
+    assert unit.source is second
+
+    # Back on, and now merely as good as the one that took over.
+    _report(first, Operation=True)
+    assert unit.source is second
+
+
+async def test_codes_are_requested_from_the_source_only(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Each request takes a module's write lock, so one module is asked."""
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    assert FREQUENCY in set(first.async_contexts())
+    assert FREQUENCY not in set(second.async_contexts())
+
+    _report(first, Operation=False)
+
+    assert _unit(outdoor).source is second
+    assert FREQUENCY not in set(first.async_contexts())
+    assert FREQUENCY in set(second.async_contexts())
+
+
+async def test_a_reading_the_source_lacks_comes_from_another_member(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    _report(second, HotGasTemp=41.5)
+    await hass.async_block_till_done()
+
+    assert _unit(outdoor).source is first
+    assert first.airco.HotGasTemp is None
+    assert _state(hass, outdoor, "sensor", "hot_gas_temp") == "41.5"
+
+
+async def test_cool_heat_status_is_taken_from_a_running_member(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """A unit that is off does not say what the compressor is doing."""
+    off_entry, _ = await member("Bedroom", "off")
+    on_entry, on = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, off_entry, on_entry)
+
+    _report(on, CoolHotJudge=True)
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", "cool_hot_judge") == "heating"
+
+    _report(on, Operation=False)
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", "cool_hot_judge") == STATE_UNKNOWN
+
+
+async def test_outdoor_temperature_needs_no_operation_data(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "off")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    assert float(_state(hass, outdoor, "sensor", "outside_temperature")) == (
+        first.airco.OutdoorTemp
+    )
+
+
+async def test_members_become_children_of_the_outdoor_unit(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, _ = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "off")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    registry = dr.async_get(hass)
+    (parent,) = dr.async_entries_for_config_entry(registry, outdoor.entry_id)
+    assert parent.identifiers == {outdoor_unit_identifier(outdoor.entry_id)}
+    for entry in (first_entry, second_entry):
+        (child,) = dr.async_entries_for_config_entry(registry, entry.entry_id)
+        assert child.via_device_id == parent.id
+
+
+async def test_a_former_member_is_released(hass: HomeAssistant, member: MemberFactory):
+    """Taking a unit off the list must not leave it under the outdoor unit."""
+    first_entry, _ = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "off")
+    third_entry, _ = await member("Study", "off")
+    outdoor = await _outdoor(hass, first_entry, second_entry, third_entry)
+
+    hass.config_entries.async_update_entry(
+        outdoor,
+        data={
+            **outdoor.data,
+            CONF_MEMBERS: [first_entry.entry_id, second_entry.entry_id],
+        },
+    )
+    assert await hass.config_entries.async_reload(outdoor.entry_id)
+    await hass.async_block_till_done()
+
+    registry = dr.async_get(hass)
+    (released,) = dr.async_entries_for_config_entry(registry, third_entry.entry_id)
+    assert released.via_device_id is None
+    (kept,) = dr.async_entries_for_config_entry(registry, first_entry.entry_id)
+    assert kept.via_device_id is not None
+
+
+async def test_a_member_that_loads_later_is_picked_up(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Entries are set up in no particular order, and a module may be down."""
+    first_entry, _ = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "on_heat")
+    first_entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
+    second_entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
+
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    assert _unit(outdoor).source is None
+    assert _state(hass, outdoor, "sensor", "compressor_frequency") == STATE_UNAVAILABLE
+
+    second_entry.mock_state(hass, ConfigEntryState.LOADED)
+    notify_indoor_unit_changed(hass, second_entry.entry_id, second)
+    _report(second, CompressorFrequency=20.0)
+    await hass.async_block_till_done()
+
+    assert _unit(outdoor).source is second
+    assert _state(hass, outdoor, "sensor", "compressor_frequency") == "20.0"
+
+
+async def test_an_unloading_member_is_let_go(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Its coordinator must not be kept polling by listeners of ours."""
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "off")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    assert _unit(outdoor).source is first
+
+    notify_indoor_unit_changed(hass, first_entry.entry_id, None)
+    await hass.async_block_till_done()
+
+    assert not first._listeners
+    assert _unit(outdoor).source is second
+
+
+async def test_unloading_the_outdoor_unit_releases_its_members(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    assert await hass.config_entries.async_unload(outdoor.entry_id)
+    await hass.async_block_till_done()
+
+    assert not first._listeners
+    assert not second._listeners
+
+
+async def test_a_notification_about_a_stranger_is_ignored(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, _ = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    _, stranger = await member("Single split", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    notify_indoor_unit_changed(hass, "some-other-entry", stranger)
+
+    assert not stranger._listeners
+    assert _unit(outdoor).source is not stranger
+
+
+async def test_removing_an_outdoor_unit_touches_no_module(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """There is no account slot behind it to release."""
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    await async_remove_entry(hass, outdoor)
+
+    first._api.delete_account_info.assert_not_called()
+
+
+async def test_diagnostics_name_the_source(hass: HomeAssistant, member: MemberFactory):
+    first_entry, _ = await member("Bedroom", "off")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, outdoor)
+
+    members = {m["title"]: m for m in diagnostics["outdoor_unit"]["members"]}
+    assert members["Bathroom"]["source"] is True
+    assert members["Bedroom"]["source"] is False
+    assert FREQUENCY in diagnostics["outdoor_unit"]["codes_subscribed"]
+
+
+# -- config flow ---------------------------------------------------------
+
+
+def _module_entry(hass: HomeAssistant, title: str) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=title,
+        data={CONF_AIRCO_ID: title},
+        version=WfRacConfigFlow.VERSION,
+        minor_version=WfRacConfigFlow.MINOR_VERSION,
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+@pytest.fixture
+def bypass_entry_setup():
+    """The flow is under test here, not the setup that follows it."""
+    with patch(
+        "custom_components.mitsubishi_wf_rac.async_setup_entry", return_value=True
+    ):
+        yield
+
+
+async def test_a_first_setup_gets_the_plain_form(hass: HomeAssistant):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+
+
+async def test_an_indoor_unit_brings_the_choice(hass: HomeAssistant):
+    _module_entry(hass, "Bedroom")
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["airco", "outdoor_unit"]
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "airco"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "airco"
+
+
+async def test_outdoor_unit_flow_creates_an_entry(
+    hass: HomeAssistant, bypass_entry_setup
+):
+    bedroom = _module_entry(hass, "Bedroom")
+    bathroom = _module_entry(hass, "Bathroom")
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "outdoor_unit"}
+    )
+    assert result["step_id"] == "outdoor_unit"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"name": "Roof", CONF_MEMBERS: [bedroom.entry_id, bathroom.entry_id]},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Roof"
+    assert result["data"] == {
+        CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
+        CONF_MEMBERS: [bedroom.entry_id, bathroom.entry_id],
+    }
+    assert not WfRacConfigFlow.async_supports_options_flow(result["result"])
+
+
+async def test_a_single_split_can_have_an_outdoor_unit(
+    hass: HomeAssistant, bypass_entry_setup
+):
+    """One indoor unit, nothing shared: the readings just get their own device."""
+    bedroom = _module_entry(hass, "Bedroom")
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "outdoor_unit"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Balcony", CONF_MEMBERS: [bedroom.entry_id]}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MEMBERS] == [bedroom.entry_id]
+
+
+async def test_outdoor_unit_flow_wants_a_member(hass: HomeAssistant):
+    _module_entry(hass, "Bedroom")
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "outdoor_unit"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Roof", CONF_MEMBERS: []}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_MEMBERS: "too_few_members"}
+
+
+async def test_members_of_another_outdoor_unit_are_not_offered(
+    hass: HomeAssistant, bypass_entry_setup
+):
+    bedroom = _module_entry(hass, "Bedroom")
+    bathroom = _module_entry(hass, "Bathroom")
+    MockConfigEntry(
+        domain=DOMAIN,
+        title="Roof",
+        data={
+            CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
+            CONF_MEMBERS: [bedroom.entry_id, bathroom.entry_id],
+        },
+    ).add_to_hass(hass)
+
+    # No indoor unit left to add an outdoor unit for, so no menu either.
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+
+
+async def test_reconfigure_changes_the_members(hass: HomeAssistant, bypass_entry_setup):
+    bedroom = _module_entry(hass, "Bedroom")
+    bathroom = _module_entry(hass, "Bathroom")
+    living = _module_entry(hass, "Living room")
+    outdoor = MockConfigEntry(
+        domain=DOMAIN,
+        title="Roof",
+        data={
+            CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
+            CONF_MEMBERS: [bedroom.entry_id, bathroom.entry_id],
+        },
+        version=WfRacConfigFlow.VERSION,
+        minor_version=WfRacConfigFlow.MINOR_VERSION,
+    )
+    outdoor.add_to_hass(hass)
+
+    result = await outdoor.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure_outdoor_unit"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MEMBERS: [bathroom.entry_id, living.entry_id]}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert outdoor.data[CONF_MEMBERS] == [bathroom.entry_id, living.entry_id]

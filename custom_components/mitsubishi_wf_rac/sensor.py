@@ -76,6 +76,7 @@ from .const import (
 )
 from .coordinator import Device
 from .entity import WfRacEntity
+from .outdoor import OutdoorUnit, OutdoorUnitEntity, is_outdoor_unit_entry
 from .service_data import RESEARCH_CONTEXT
 
 _LOGGER = logging.getLogger(__name__)
@@ -90,6 +91,20 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up sensor entries."""
+
+    if is_outdoor_unit_entry(entry):
+        unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
+        async_add_entities(
+            [
+                *(
+                    OutdoorUnitServiceDataSensor(unit, custom_type)
+                    for custom_type in OutdoorUnitServiceDataSensor.FIELD_BY_TYPE
+                ),
+                OutdoorUnitTemperatureSensor(unit),
+                OutdoorUnitCoolHotSensor(unit),
+            ]
+        )
+        return
 
     device: Device = entry.runtime_data.device
 
@@ -621,6 +636,79 @@ class ServiceDataSensor(WfRacEntity, SensorEntity):
         self._attr_native_value = getattr(
             self.coordinator.airco, self._FIELD_BY_TYPE[self._custom_type]
         )
+
+
+class OutdoorUnitServiceDataSensor(OutdoorUnitEntity, SensorEntity):
+    """An operation-data reading that belongs to the shared outdoor unit.
+
+    Same fields, names and units as the ServiceDataSensor of an indoor unit,
+    which reports them once per unit with the same value. On by default: an
+    outdoor unit is only ever added by somebody who wants these.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    FIELD_BY_TYPE = {
+        ATTR_COMPRESSOR_FREQUENCY: "CompressorFrequency",
+        ATTR_OPERATING_CURRENT: "OperatingCurrent",
+        ATTR_HOT_GAS_TEMP: "HotGasTemp",
+        ATTR_OUTDOOR_COIL_TEMP: "OutdoorCoilTemp",
+    }
+
+    def __init__(self, unit: OutdoorUnit, custom_type: str) -> None:
+        """Initialize the sensor."""
+        self._field = self.FIELD_BY_TYPE[custom_type]
+        self._code = SERVICE_DATA_CODE_BY_FIELD[self._field]
+        self._attr_translation_key = custom_type
+        if custom_type == ATTR_COMPRESSOR_FREQUENCY:
+            self._attr_device_class = SensorDeviceClass.FREQUENCY
+            self._attr_native_unit_of_measurement = UnitOfFrequency.HERTZ
+        elif custom_type == ATTR_OPERATING_CURRENT:
+            self._attr_device_class = SensorDeviceClass.CURRENT
+            self._attr_native_unit_of_measurement = UnitOfElectricCurrent.AMPERE
+        else:
+            self._attr_device_class = SensorDeviceClass.TEMPERATURE
+            self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+        super().__init__(unit, custom_type)
+
+    def _update_state(self) -> None:
+        self._attr_native_value = self._unit.value(self._field)
+
+
+class OutdoorUnitTemperatureSensor(OutdoorUnitEntity, SensorEntity):
+    """Outdoor air temperature, once for the outdoor unit.
+
+    Arrives with every ordinary poll, so it needs no operation-data request.
+    """
+
+    _attr_translation_key = "outdoor"
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, unit: OutdoorUnit) -> None:
+        """Initialize the sensor."""
+        super().__init__(unit, ATTR_OUTSIDE_TEMPERATURE)
+
+    def _update_state(self) -> None:
+        self._attr_native_value = self._unit.outdoor_temperature()
+
+
+class OutdoorUnitCoolHotSensor(OutdoorUnitEntity, SensorEntity):
+    """Whether the shared compressor is cooling or heating."""
+
+    _attr_translation_key = ATTR_COOL_HOT_JUDGE
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["cooling", "heating"]
+
+    def __init__(self, unit: OutdoorUnit) -> None:
+        """Initialize the sensor."""
+        super().__init__(unit, ATTR_COOL_HOT_JUDGE)
+
+    def _update_state(self) -> None:
+        self._attr_native_value = self._unit.cool_hot_judge()
 
 
 class ResearchDataSensor(WfRacEntity, SensorEntity):
