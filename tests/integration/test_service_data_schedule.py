@@ -441,10 +441,10 @@ def test_an_answer_lifts_a_suspension(platform_device):
 # --- per-code expiry ---------------------------------------------------------
 
 
-def test_the_expiry_is_three_intervals_of_the_code_plus_the_first_pause():
-    assert service_data_expiry(FAST) == timedelta(seconds=270)
-    assert service_data_expiry(MEDIUM) == timedelta(seconds=450)
-    assert service_data_expiry(SLOW) == timedelta(seconds=990)
+def test_the_expiry_is_three_intervals_of_the_code_plus_the_short_pauses():
+    assert service_data_expiry(FAST) == timedelta(seconds=450)
+    assert service_data_expiry(MEDIUM) == timedelta(seconds=630)
+    assert service_data_expiry(SLOW) == timedelta(seconds=1170)
     assert service_data_expiry(0x20) == service_data_module.SERVICE_DATA_MAX_AGE
 
 
@@ -452,8 +452,9 @@ async def test_a_slow_code_survives_the_age_that_expires_a_fast_one(platform_dev
     channel = platform_device.service_data
     platform_device._airco.CompressorFrequency = 40.0
     platform_device._airco.DischargeSuperheatRaw = 12
-    _read_ago(channel, FAST, 271)
-    _read_ago(channel, SLOW, 271)
+    past_fast = service_data_expiry(FAST).total_seconds() + 1
+    _read_ago(channel, FAST, past_fast)
+    _read_ago(channel, SLOW, past_fast)
 
     new_airco = Aircon()
     channel.carry_forward(new_airco)
@@ -462,12 +463,12 @@ async def test_a_slow_code_survives_the_age_that_expires_a_fast_one(platform_dev
     assert new_airco.DischargeSuperheatRaw == 12
 
 
-async def test_a_slow_code_expires_after_three_of_its_own_intervals_and_the_pause(
+async def test_a_slow_code_expires_after_three_of_its_own_intervals_and_the_pauses(
     platform_device,
 ):
     channel = platform_device.service_data
     platform_device._airco.DischargeSuperheatRaw = 12
-    _read_ago(channel, SLOW, 991)
+    _read_ago(channel, SLOW, service_data_expiry(SLOW).total_seconds() + 1)
 
     new_airco = Aircon()
     channel.carry_forward(new_airco)
@@ -480,8 +481,9 @@ async def test_a_fresh_code_does_not_keep_the_others_alive(platform_device):
     channel = platform_device.service_data
     platform_device._airco.CompressorFrequency = 40.0
     platform_device._airco.HotGasTemp = 50.0
-    _read_ago(channel, FAST, 300)
-    _read_ago(channel, service_data_module.SERVICE_DATA_HOT_GAS_TEMP, 300)
+    stale = service_data_expiry(FAST).total_seconds() + 1
+    _read_ago(channel, FAST, stale)
+    _read_ago(channel, service_data_module.SERVICE_DATA_HOT_GAS_TEMP, stale)
 
     new_airco = Aircon()
     new_airco.OperatingCurrent = 1.0  # a different code arrived
@@ -540,14 +542,15 @@ def _pause_left(channel) -> timedelta:
     return channel._paused_until - dt_util.utcnow()
 
 
-async def test_refusals_back_off_90_seconds_fifteen_sixty_minutes(
+async def test_refusals_back_off_three_short_pauses_then_fifteen_sixty_minutes(
     breaker, requests, clock
 ):
     requests.refuse.add(FAST)
 
-    assert len(await requests(1)) == 1
-    assert _pause_left(breaker) == timedelta(seconds=90)
-    clock.tick(timedelta(seconds=91))
+    for _ in range(3):
+        assert len(await requests(1)) == 1
+        assert _pause_left(breaker) == timedelta(seconds=90)
+        clock.tick(timedelta(seconds=91))
     await requests(1)
     assert _pause_left(breaker) == timedelta(minutes=15)
     clock.tick(timedelta(minutes=15, seconds=1))
@@ -556,8 +559,8 @@ async def test_refusals_back_off_90_seconds_fifteen_sixty_minutes(
     clock.tick(timedelta(minutes=60, seconds=1))
     await requests(1)
     assert _pause_left(breaker) == timedelta(minutes=60)
-    assert breaker.breaker_state()["consecutive_refusals"] == 4
-    assert breaker.breaker_state()["pause_level"] == 3
+    assert breaker.breaker_state()["consecutive_refusals"] == 6
+    assert breaker.breaker_state()["pause_level"] == 5
 
 
 async def test_one_refusal_does_not_let_a_value_expire_before_the_next_answer(
@@ -586,12 +589,31 @@ async def test_one_refusal_does_not_let_a_value_expire_before_the_next_answer(
     assert not breaker._expired
 
 
+async def test_a_short_cluster_of_refusals_keeps_the_readings(
+    breaker, platform_device, requests, clock
+):
+    """Two refusals a pause apart, as some units do, must not blank sensors."""
+    platform_device._airco.CompressorFrequency = 40.0
+    _read_ago(breaker, FAST, 61)
+    requests.refuse.add(FAST)
+    for _ in range(2):
+        await requests(1)
+        assert _pause_left(breaker) == timedelta(seconds=90)
+        clock.tick(timedelta(seconds=91))
+    requests.refuse.clear()
+
+    new_airco = Aircon()
+    breaker.carry_forward(new_airco)
+    assert new_airco.CompressorFrequency == 40.0
+    assert not breaker._expired
+
+
 async def test_an_answer_resets_the_ladder(breaker, requests, clock):
     requests.refuse.add(FAST)
-    await requests(1)
-    clock.tick(timedelta(seconds=91))
-    await requests(1)
-    assert _pause_left(breaker) == timedelta(minutes=15)
+    for _ in range(4):
+        await requests(1)
+        clock.tick(timedelta(seconds=91))
+    assert _pause_left(breaker) > timedelta(minutes=13)
 
     requests.refuse.clear()
     clock.tick(timedelta(minutes=15, seconds=1))
@@ -669,7 +691,7 @@ async def test_a_refused_carrier_releases_the_override_until_answered(
     await requests(1)
 
     assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
-    assert _pause_left(breaker) == timedelta(minutes=15)
+    assert _pause_left(breaker) == timedelta(seconds=90)
     assert armed.suspended
     assert armed.wire_value is None
     assert not armed.needs_frame
@@ -678,7 +700,7 @@ async def test_a_refused_carrier_releases_the_override_until_answered(
     assert await requests(2) == [(), ()]
 
     requests.refuse.clear()
-    clock.tick(timedelta(minutes=15, seconds=1))
+    clock.tick(timedelta(seconds=91))
     await requests(1)
 
     assert not armed.suspended
@@ -686,14 +708,14 @@ async def test_a_refused_carrier_releases_the_override_until_answered(
     assert breaker.breaker_state()["consecutive_refusals"] == 0
 
 
-async def test_the_repair_comes_at_the_third_pause_and_goes_on_an_answer(
+async def test_the_repair_comes_at_the_last_pause_and_goes_on_an_answer(
     breaker, platform_device, requests, clock
 ):
     registry = ir.async_get(platform_device.hass)
     issue_id = service_data_refused_issue_id(platform_device.entry_id)
     requests.refuse.add(FAST)
 
-    for pause in (timedelta(seconds=90), timedelta(minutes=15)):
+    for pause in service_data_module.SERVICE_DATA_PAUSE_LADDER[:-1]:
         await requests(1)
         assert registry.async_get_issue(DOMAIN, issue_id) is None
         clock.tick(pause + timedelta(seconds=1))
