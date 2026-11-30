@@ -55,17 +55,24 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# How long the channel stays quiet after a refusal, by consecutive refusal. A
-# unit that refuses operation-data requests renews its write lock with every
-# one of them, so asking again at the normal cadence keeps it locked out; the
-# last step is held for as long as the refusals go on. The first step is just
-# long enough for the module's write lock to run out, so an isolated refusal
-# costs one short pause; the later steps are for a unit that refuses for good.
+# How long the channel stays quiet after a refusal, by consecutive refusal; the
+# last step is held for as long as the refusals go on. A refused request has
+# usually been taken by the module and turned down further in, when the unit
+# side did not answer in time: the module's write deadline moves across it like
+# across an answered one. Some units do that in short clusters and answer again
+# a minute later, so the first steps are short and only a unit that keeps
+# refusing through all of them gets the long pauses, which then spare the unit
+# a request it would turn down anyway.
+_SHORT_PAUSE: Final = timedelta(seconds=90)
+SERVICE_DATA_SHORT_STEPS: Final = 3
 SERVICE_DATA_PAUSE_LADDER: Final = (
-    timedelta(seconds=90),
+    *(_SHORT_PAUSE,) * SERVICE_DATA_SHORT_STEPS,
     timedelta(minutes=15),
     timedelta(minutes=60),
 )
+# How long the short steps can keep the channel quiet in a row; readings are
+# held across them (see service_data_expiry()).
+SERVICE_DATA_SHORT_PAUSE_SPAN: Final = _SHORT_PAUSE * SERVICE_DATA_SHORT_STEPS
 
 # A refused request costs a full cycle of every operation-data sensor, and
 # these refusals are transient, so one retry is worth the extra request.
@@ -143,15 +150,16 @@ SERVICE_DATA_UNANSWERED_LIMIT: Final = 10
 # indefinitely. A unit that keeps refusing the request would otherwise leave
 # entities reporting a frozen number indistinguishable from a live one, which
 # is worse for automations built on them than an honest gap. A code keeps its
-# value for SERVICE_DATA_EXPIRY_FACTOR of its own intervals plus the first
-# pause of the ladder (see service_data_expiry()); this is that span for a code
-# the table does not know. The pause is added because the oldest a value gets
-# before the next request is its interval up to the refusal, plus the pause,
-# plus one poll - an isolated refusal must not turn sensors unknown.
+# value for SERVICE_DATA_EXPIRY_FACTOR of its own intervals plus the short
+# steps of the ladder (see service_data_expiry()); this is that span for a code
+# the table does not know. The short steps are added because the oldest a value
+# gets before the next request is its interval up to the refusal, plus the
+# pauses, plus one poll - a short cluster of refusals must not turn sensors
+# unknown.
 SERVICE_DATA_EXPIRY_FACTOR: Final = 3
 SERVICE_DATA_MAX_AGE = (
     SERVICE_DATA_EXPIRY_FACTOR * SERVICE_DATA_REQUEST_INTERVAL
-    + SERVICE_DATA_PAUSE_LADDER[0]
+    + SERVICE_DATA_SHORT_PAUSE_SPAN
 )
 
 # How often each code is worth reading. Fast-moving values and those feeding
@@ -214,7 +222,7 @@ def service_data_expiry(code: int) -> timedelta:
     """How long a code's last value may be carried before it reads unknown."""
     return (
         SERVICE_DATA_EXPIRY_FACTOR * service_data_interval(code)
-        + SERVICE_DATA_PAUSE_LADDER[0]
+        + SERVICE_DATA_SHORT_PAUSE_SPAN
     )
 
 
@@ -491,9 +499,9 @@ class ServiceDataChannel:
         if level < len(SERVICE_DATA_PAUSE_LADDER):
             _LOGGER.debug(
                 "[%s] refused an operation-data request; pausing the channel "
-                "for %.0f minutes",
+                "for %.0f seconds",
                 name,
-                pause.total_seconds() / 60,
+                pause.total_seconds(),
             )
             return
         if self._refusal_streak == len(SERVICE_DATA_PAUSE_LADDER):
