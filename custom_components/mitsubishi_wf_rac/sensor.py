@@ -29,7 +29,7 @@ from homeassistant.const import (
     UnitOfTemperature,
     UnitOfTime,
 )
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -76,7 +76,13 @@ from .const import (
 )
 from .coordinator import Device
 from .entity import WfRacEntity
-from .outdoor import OutdoorUnit, OutdoorUnitEntity, is_outdoor_unit_entry
+from .outdoor import (
+    MIRRORED_SENSOR_TYPES,
+    OutdoorUnit,
+    OutdoorUnitEntity,
+    is_outdoor_unit_entry,
+    membership_signal,
+)
 from .service_data import RESEARCH_CONTEXT
 
 _LOGGER = logging.getLogger(__name__)
@@ -584,6 +590,10 @@ class ServiceDataSensor(WfRacEntity, SensorEntity):
     def __init__(self, device: Device, custom_type: str) -> None:
         """Initialize the sensor."""
         self._custom_type = custom_type
+        # A reading of the outdoor unit: read through it while this indoor
+        # unit belongs to one (see _async_follow_outdoor_unit).
+        self._mirrored = custom_type in MIRRORED_SENSOR_TYPES
+        self._unit_unsub: CALLBACK_TYPE | None = None
         super().__init__(
             device, context=SERVICE_DATA_CODE_BY_FIELD[self._FIELD_BY_TYPE[custom_type]]
         )
@@ -625,17 +635,65 @@ class ServiceDataSensor(WfRacEntity, SensorEntity):
         """Unavailable on a unit that does not answer this channel at all.
 
         Distinct from the unknown these report when a reading is merely
-        overdue: there, one is expected and late; here, none is coming.
+        overdue: there, one is expected and late; here, none is coming. A copy
+        read through an outdoor unit is available while the outdoor unit is.
         """
+        if (unit := self._outdoor_unit()) is not None:
+            return unit.available
         return super().available and self.coordinator.service_data_supported
+
+    def _outdoor_unit(self) -> OutdoorUnit | None:
+        """The outdoor unit this copy reads through, if it reads through one."""
+        return self.coordinator.outdoor_unit if self._mirrored else None
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the outdoor unit this indoor unit joins or leaves."""
+        await super().async_added_to_hass()
+        if not self._mirrored:
+            return
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                membership_signal(self.coordinator.entry_id),
+                self._async_follow_outdoor_unit,
+            )
+        )
+        self.async_on_remove(self._stop_following)
+        if self.coordinator.outdoor_unit is not None:
+            self._async_follow_outdoor_unit()
+
+    @callback
+    def _async_follow_outdoor_unit(self) -> None:
+        """Listen to the outdoor unit while there is one, and re-read.
+
+        The listener carries this sensor's code, so the outdoor unit asks its
+        source for it even when its own sensor for that reading is disabled.
+        The code this sensor subscribed on its own coordinator stays, but the
+        coordinator leaves it out while the unit belongs to an outdoor unit.
+        """
+        self._stop_following()
+        if (unit := self.coordinator.outdoor_unit) is not None:
+            self._unit_unsub = unit.async_add_listener(
+                self._handle_coordinator_update,
+                SERVICE_DATA_CODE_BY_FIELD[self._FIELD_BY_TYPE[self._custom_type]],
+            )
+        self._handle_coordinator_update()
+
+    @callback
+    def _stop_following(self) -> None:
+        if self._unit_unsub is not None:
+            self._unit_unsub()
+            self._unit_unsub = None
 
     def _mark_state_unknown(self) -> None:
         self._attr_native_value = None
 
     def _update_state(self) -> None:
-        self._attr_native_value = getattr(
-            self.coordinator.airco, self._FIELD_BY_TYPE[self._custom_type]
-        )
+        field = self._FIELD_BY_TYPE[self._custom_type]
+        if (unit := self._outdoor_unit()) is not None:
+            self._attr_native_value = unit.value(field)
+            return
+        self._attr_native_value = getattr(self.coordinator.airco, field)
 
 
 class OutdoorUnitServiceDataSensor(OutdoorUnitEntity, SensorEntity):

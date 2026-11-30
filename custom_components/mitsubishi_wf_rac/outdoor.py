@@ -35,7 +35,7 @@ from pywfrac import defrost_detected
 from homeassistant.components.climate.const import HVACMode
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
@@ -44,6 +44,16 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.entity import Entity
 
 from .const import (
+    ATTR_COMPRESSOR_FREQUENCY,
+    ATTR_COMPRESSOR_FREQUENCY_RAW,
+    ATTR_HOT_GAS_TEMP,
+    ATTR_HOT_GAS_TEMP_RAW,
+    ATTR_OPERATING_CURRENT,
+    ATTR_OPERATING_CURRENT_RAW,
+    ATTR_OUTDOOR_COIL_RAW,
+    ATTR_OUTDOOR_COIL_TEMP,
+    ATTR_OUTSIDE_TEMPERATURE,
+    CONF_AIRCO_ID,
     CONF_ENTRY_TYPE,
     CONF_MEMBERS,
     CONF_OUTDOOR_OFFSET,
@@ -51,8 +61,10 @@ from .const import (
     ENTRY_TYPE_OUTDOOR_UNIT,
     HVAC_TRANSLATION,
     SIGNAL_INDOOR_UNIT_CHANGED,
+    SIGNAL_OUTDOOR_MEMBERSHIP,
 )
 from .coordinator import Device
+from .service_data import OutdoorUnitCode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +75,80 @@ _RANK_UNAVAILABLE = 0
 _RANK_ANSWERING = 1
 _RANK_RUNNING = 1
 _RANK_CAN_REQUEST = 2
+
+
+# An indoor unit's sensors that copy the outdoor unit's readings. While the
+# unit belongs to an outdoor unit they are hidden; the ones carrying operation
+# data also read through the outdoor unit instead of asking their own module.
+# Outdoor temperature arrives with every poll and costs no request, so it is
+# only hidden. Cool/heat status and defrost stay as they are: a unit that is
+# off reports unknown there, and blueprints read that per unit.
+MIRRORED_SENSOR_TYPES = (
+    ATTR_COMPRESSOR_FREQUENCY,
+    ATTR_COMPRESSOR_FREQUENCY_RAW,
+    ATTR_OPERATING_CURRENT,
+    ATTR_OPERATING_CURRENT_RAW,
+    ATTR_HOT_GAS_TEMP,
+    ATTR_HOT_GAS_TEMP_RAW,
+    ATTR_OUTDOOR_COIL_TEMP,
+    ATTR_OUTDOOR_COIL_RAW,
+)
+HIDDEN_SENSOR_TYPES = (*MIRRORED_SENSOR_TYPES, ATTR_OUTSIDE_TEMPERATURE)
+
+
+def membership_signal(entry_id: str) -> str:
+    """Dispatcher signal an indoor unit's copies listen to."""
+    return f"{SIGNAL_OUTDOOR_MEMBERSHIP}_{entry_id}"
+
+
+def _owner(hass: HomeAssistant, entry_id: str) -> ConfigEntry | None:
+    """The outdoor unit entry an indoor unit entry belongs to, if any."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if is_outdoor_unit_entry(entry) and entry_id in entry.data.get(
+            CONF_MEMBERS, ()
+        ):
+            return entry
+    return None
+
+
+def _set_copies_hidden(hass: HomeAssistant, entry_id: str, hidden: bool) -> None:
+    """Hide an indoor unit's copies, or give back the ones we hid.
+
+    Only hidden_by is touched, and only ever set where nobody hid the entity
+    and cleared where we did: a user's own hiding or disabling stands.
+    """
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None or is_outdoor_unit_entry(entry):
+        return
+    airco_id = str(entry.data.get(CONF_AIRCO_ID, "")).lower()
+    if not airco_id:
+        return
+    registry = er.async_get(hass)
+    for kind in HIDDEN_SENSOR_TYPES:
+        entity_id = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{DOMAIN}-{airco_id}-{kind}-sensor"
+        )
+        if entity_id is None or (registered := registry.async_get(entity_id)) is None:
+            continue
+        if hidden and registered.hidden_by is None:
+            registry.async_update_entity(
+                entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION
+            )
+        elif not hidden and registered.hidden_by is er.RegistryEntryHider.INTEGRATION:
+            registry.async_update_entity(entity_id, hidden_by=None)
+
+
+@callback
+def async_release_members(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Give an outdoor unit's members their copies back.
+
+    For an outdoor unit that is removed or disabled. A plain unload - a
+    restart, a reload - keeps them hidden: the outdoor unit comes back.
+    """
+    for entry_id in entry.data.get(CONF_MEMBERS, ()):
+        owner = _owner(hass, entry_id)
+        if owner is None or owner.entry_id == entry.entry_id:
+            _set_copies_hidden(hass, entry_id, False)
 
 
 def is_outdoor_unit_entry(entry: ConfigEntry) -> bool:
@@ -148,6 +234,9 @@ class OutdoorUnit:
             self.hass, SIGNAL_INDOOR_UNIT_CHANGED, self._async_member_changed
         )
         for entry_id in self.members:
+            # Also for a member that is not loaded yet: the registry
+            # entries outlive it, and a dashboard is built off them.
+            _set_copies_hidden(self.hass, entry_id, True)
             if (device := _loaded_device(self.hass, entry_id)) is not None:
                 self._attach(entry_id, device)
         self._unlink_former_members()
@@ -181,6 +270,9 @@ class OutdoorUnit:
             self._async_member_updated
         )
         self._link(entry_id, device)
+        device.outdoor_unit = self
+        _set_copies_hidden(self.hass, entry_id, True)
+        async_dispatcher_send(self.hass, membership_signal(entry_id))
 
     def _own_device(self, registry: dr.DeviceRegistry) -> dr.DeviceEntry | None:
         return _registered_device(
@@ -193,9 +285,14 @@ class OutdoorUnit:
         if (unsub := self._member_unsubs.pop(entry_id, None)) is not None:
             unsub()
         device = self._devices.pop(entry_id, None)
-        if device is not None and device is self._source:
+        if device is None:
+            return
+        if device is self._source:
             self._source = None
             self._sync_subscriptions()
+        if device.outdoor_unit is self:
+            device.outdoor_unit = None
+            async_dispatcher_send(self.hass, membership_signal(entry_id))
 
     def _link(self, entry_id: str, device: Device) -> None:
         """Put a member's device underneath the outdoor unit's."""
@@ -215,6 +312,9 @@ class OutdoorUnit:
         for entry in self.hass.config_entries.async_entries(DOMAIN):
             if entry.entry_id in self.members:
                 continue
+            owner = _owner(self.hass, entry.entry_id)
+            if owner is None or owner.entry_id == self.entry.entry_id:
+                _set_copies_hidden(self.hass, entry.entry_id, False)
             for child in dr.async_entries_for_config_entry(registry, entry.entry_id):
                 if child.via_device_id == parent.id:
                     registry.async_update_device(child.id, via_device_id=None)
@@ -300,7 +400,7 @@ class OutdoorUnit:
             return
         for code in wanted - set(self._code_unsubs):
             self._code_unsubs[code] = self._source.async_add_listener(
-                _noop, context=code
+                _noop, context=OutdoorUnitCode(code)
             )
 
     # -- listeners ---------------------------------------------------------

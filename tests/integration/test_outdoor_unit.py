@@ -180,14 +180,14 @@ async def test_codes_are_requested_from_the_source_only(
     second_entry, second = await member("Bathroom", "on_heat")
     outdoor = await _outdoor(hass, first_entry, second_entry)
 
-    assert FREQUENCY in set(first.async_contexts())
-    assert FREQUENCY not in set(second.async_contexts())
+    assert FREQUENCY in first._subscribed_service_data_codes()
+    assert FREQUENCY not in second._subscribed_service_data_codes()
 
     _report(first, Operation=False)
 
     assert _unit(outdoor).source is second
-    assert FREQUENCY not in set(first.async_contexts())
-    assert FREQUENCY in set(second.async_contexts())
+    assert FREQUENCY not in first._subscribed_service_data_codes()
+    assert FREQUENCY in second._subscribed_service_data_codes()
 
 
 async def test_a_reading_the_source_lacks_comes_from_another_member(

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Final
@@ -276,6 +277,37 @@ RESEARCH_SERVICE_DATA_CODES: Final = (
     0x05,  # the setpoint the unit works with internally
 )
 RESEARCH_CONTEXT: Final = "research_data"
+
+# The operation-data fields that belong to the outdoor unit rather than to the
+# indoor unit asked: every indoor unit on one outdoor unit reads them with the
+# same value (wf-rac-module-reference.md, 5.4).
+OUTDOOR_UNIT_FIELDS: Final = (
+    "CompressorFrequency",
+    "CompressorFrequencyRaw",
+    "OperatingCurrent",
+    "OperatingCurrentRaw",
+    "HotGasTemp",
+    "HotGasTempRaw",
+    "OutdoorCoilTemp",
+    "OutdoorCoilRaw",
+)
+OUTDOOR_UNIT_CODES: Final = frozenset(
+    SERVICE_DATA_CODE_BY_FIELD[field] for field in OUTDOOR_UNIT_FIELDS
+)
+
+
+@dataclass(frozen=True)
+class OutdoorUnitCode:
+    """Listener context an outdoor unit holds on the member it reads from.
+
+    While an indoor unit belongs to an outdoor unit, the outdoor-unit codes its
+    own sensors subscribe are not requested from it (see
+    Device._subscribed_service_data_codes); this context is what still makes
+    the one member the outdoor unit reads from ask for them.
+    """
+
+    code: int
+
 
 # Research codes asked in every request once they answer, instead of waiting
 # for their turn in the rotation: 0x0D shows a state for about two to six

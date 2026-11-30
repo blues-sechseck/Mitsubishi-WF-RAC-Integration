@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import hashlib
 import logging
 import re
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from pywfrac import (
     MIN_TIME_BETWEEN_REQUESTS,
@@ -60,12 +60,17 @@ from .firmware_check import FirmwareUpdateCheck
 from .foreign_writers import ForeignWriterWatch
 from .home_leave import HomeLeaveMode
 from .service_data import (
+    OUTDOOR_UNIT_CODES,
     RESEARCH_CONTEXT,
     SERVICE_DATA_DEPENDS_ON,
     SERVICE_DATA_PIGGYBACK_CODES,
+    OutdoorUnitCode,
     ResearchData,
     ServiceDataChannel,
 )
+
+if TYPE_CHECKING:
+    from .outdoor import OutdoorUnit
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -212,6 +217,9 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         self._airco = Aircon()
         self._operator_id = operator_id
         self._device_id = device_id
+        # Set by the outdoor unit this indoor unit belongs to while both are
+        # loaded; the sensors that copy its readings follow it (sensor.py).
+        self.outdoor_unit: OutdoorUnit | None = None
         self._host = hostname
         self._port = port
         self._airco_id = airco_id
@@ -496,7 +504,15 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         Once a request goes out for those, the codes the climate entity reads
         ride along (SERVICE_DATA_PIGGYBACK_CODES); alone they never cause one.
         """
-        codes = set(self.async_contexts()).intersection(SERVICE_DATA_CODES)
+        contexts = set(self.async_contexts())
+        codes = contexts.intersection(SERVICE_DATA_CODES)
+        if self.outdoor_unit is not None:
+            # Its own copies read through the outdoor unit, which asks one
+            # member for these on everybody's behalf.
+            codes -= OUTDOOR_UNIT_CODES
+        codes.update(
+            context.code for context in contexts if isinstance(context, OutdoorUnitCode)
+        )
         if codes:
             codes.update(SERVICE_DATA_PIGGYBACK_CODES)
         for code in tuple(codes):

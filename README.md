@@ -243,10 +243,16 @@ or standing down for the app), and among those a unit that is running over one t
 choice stays until another unit is strictly better, so the values do not hop between modules whose
 polls are a few seconds apart.
 
-The outdoor unit asks only that one indoor unit for these readings. To get the benefit - one
-module asked instead of all, and each request takes that module's write access for a minute -
-disable the indoor units' own copies of the sensors above once the outdoor unit has them. Left
-enabled, they keep working as before. Operation data has to be allowed on at least one of the
+The outdoor unit asks only that one indoor unit for these readings - one module instead of all,
+and each request takes that module's write access for a minute. The indoor units' own copies follow
+it: Compressor Frequency, Operating Current, Hot Gas Temperature and Outdoor Coil Temperature (and
+their raw values) are hidden and read their value through the outdoor unit instead of asking their
+own module, and Outdoor Temperature is hidden. Entity ids stay, so automations and dashboards that
+use them keep working; the value is the one the outdoor unit reads, a few seconds apart from the
+module's own. Cool Hot Judge and Defrosting stay on each indoor unit as they are: a unit that is off
+reports `unknown` there, which is what the multi-split blueprints look at. An entity you hid or
+disabled yourself is left alone, and when a unit leaves the outdoor unit, or the outdoor unit is
+deleted or disabled, its copies are shown again and ask their own module. Operation data has to be allowed on at least one of the
 indoor units (see [Options](#options)); with it off everywhere, only Outdoor Temperature, Cool Hot
 Judge and Defrosting have a value.
 

@@ -183,6 +183,9 @@ CONF_MEMBERS = "members"
 # Sent with (entry_id, Device | None) when a module entry has finished setting
 # up or is about to unload, so outdoor units can attach to it or let go.
 SIGNAL_INDOOR_UNIT_CHANGED = f"{DOMAIN}_indoor_unit_changed"
+# Suffixed with an indoor unit's entry id; sent when it joins or leaves an
+# outdoor unit, so its copies of the outdoor unit's readings follow.
+SIGNAL_OUTDOOR_MEMBERSHIP = f"{DOMAIN}_outdoor_membership"
 
 SUPPORT_FLAGS = (
     ClimateEntityFeature.FAN_MODE
