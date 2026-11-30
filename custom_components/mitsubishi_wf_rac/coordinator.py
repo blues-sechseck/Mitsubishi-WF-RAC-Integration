@@ -572,6 +572,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             response.get("firmType"), (response.get("wireless") or {}).get("firmVer")
         )
         self.firmware_check.maybe_check()
+        await self.account_slots.follow_firmware(response)
         self.maybe_request_service_data()
         return True
 

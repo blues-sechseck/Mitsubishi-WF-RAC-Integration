@@ -36,6 +36,13 @@ async def async_get_config_entry_diagnostics(
             "firmware_update_available": device.firmware_update_available,
             "firmware_update_check_enabled": device.firmware_update_check_enabled,
             "num_accounts": device.num_accounts,
+            # V2 firmware refuses writes in the old format with result 20;
+            # this says which format the integration is using and whether it
+            # only got there by trying the other one.
+            "account_management": device.api.account_management_version.name,
+            "account_management_fallback_used": (
+                device.api.account_management_fallback_used
+            ),
             "updated_by": device.updated_by,
             "account_expires": device.account_expires,
             "led_status": device.led_status,
