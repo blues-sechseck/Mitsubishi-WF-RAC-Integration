@@ -67,6 +67,9 @@
             }
         },
         "switch": {
+            "3d_auto": {
+                "default": "mdi:rotate-3d-variant"
+            },
             "silent_operation": {
                 "default": "mdi:volume-high",
                 "state": {

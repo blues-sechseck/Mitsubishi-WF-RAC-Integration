@@ -198,6 +198,7 @@ Any one of them switches the request on, so pick one that always has something t
 
 | Entity | Values | Description |
 |---|---|---|
+| 3D auto | on/off | Starts and leaves 3D auto on its own, the way the IR remote's 3D AUTO key does. Switching it off writes nothing but the 3D auto flag, so the unit goes back to the up/down and left/right positions it had before 3D auto was started. Picking a swing position on the climate entity leaves 3D auto too, but sets the axis you picked. Only created on units that report 3D auto. |
 | Silent operation *(disabled by default)* | on/off | The unit's own silent operation: it limits the outdoor unit's compressor and fan to make it quieter, at the cost of maximum capacity. The state is what the unit reports, read on every operation-data request, so the switch stays unavailable on a unit that never answers. A change is only accepted once the unit confirms it. The IR remote can switch it as well, and a state set there may only clear with the remote. Mitsubishi documents the compressor limit for cooling only. In heating, some outdoor units hold the compressor near its minimum while Silent is on, which can leave rooms short of heat in cold weather. If rooms stay cold, switch Silent off. |
 
 ## Home Leave Mode

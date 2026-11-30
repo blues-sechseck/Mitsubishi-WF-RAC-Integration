@@ -480,6 +480,9 @@
       }
     },
     "switch": {
+      "3d_auto": {
+        "name": "3D自動"
+      },
       "silent_operation": {
         "name": "静音運転"
       }

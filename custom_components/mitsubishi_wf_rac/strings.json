@@ -480,6 +480,9 @@
       }
     },
     "switch": {
+      "3d_auto": {
+        "name": "3D auto"
+      },
       "silent_operation": {
         "name": "Silent operation"
       }
