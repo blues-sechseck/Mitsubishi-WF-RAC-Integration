@@ -18,6 +18,16 @@ import pytest
 # Node id (relative to this directory, parameters optional) -> why the two
 # trees differ here.
 DIVERGENCES = {
+    "mitsubishi_wf_rac/test_config_flow.py::test_user_flow_refuses_a_unit_that_is_already_configured": (
+        "Adding by hand starts with a menu here once an indoor unit exists: "
+        "another indoor unit, or an outdoor unit for the ones already set up. "
+        "Core has no outdoor unit and shows the form directly."
+    ),
+    "mitsubishi_wf_rac/test_config_flow.py::test_a_second_airco_registers_under_the_same_identifiers": (
+        "Adding by hand starts with a menu here once an indoor unit exists: "
+        "another indoor unit, or an outdoor unit for the ones already set up. "
+        "Core has no outdoor unit and shows the form directly."
+    ),
     "mitsubishi_wf_rac/test_climate.py::test_entity": (
         "snapshot_platform asserts that exactly one platform is loaded. Core "
         "ships climate alone; this integration loads six. Closes when core "

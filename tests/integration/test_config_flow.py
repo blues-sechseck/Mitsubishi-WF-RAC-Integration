@@ -177,6 +177,11 @@ async def test_user_flow_host_already_configured_shows_error(hass: HomeAssistant
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
+        # An indoor unit exists, so adding by hand starts with the choice
+        # between another one and an outdoor unit.
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "airco"}
+        )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"host": "192.168.1.50", "port": 51443}
         )
@@ -201,6 +206,11 @@ async def test_user_flow_force_update_bypasses_duplicate_host_check(
     with _patch_repository(repo):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        # An indoor unit exists, so adding by hand starts with the choice
+        # between another one and an outdoor unit.
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "airco"}
         )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
@@ -384,6 +394,11 @@ async def test_user_flow_reuses_operator_and_device_id_from_existing_entry(
     with _patch_repository(repo):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        # An indoor unit exists, so adding by hand starts with the choice
+        # between another one and an outdoor unit.
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "airco"}
         )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"host": "192.168.1.50", "port": 51443}

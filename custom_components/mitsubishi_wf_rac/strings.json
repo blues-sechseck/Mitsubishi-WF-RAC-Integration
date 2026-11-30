@@ -13,6 +13,36 @@
           "host": "The local IP address of the airco's wireless module. A changed address is picked up when the module announces itself again; give the module a fixed address in your router, or correct it here if it does not.",
           "port": "The port the module's local API listens on. Leave this at 51443 unless your module announces a different one.",
           "force_update": "Add this airco even though another entry already uses this IP address. Meant for re-adding a unit whose old entry went missing: the module accepts one connection at a time, so two entries polling it will produce errors in the log."
+        },
+        "menu_options": {
+          "airco": "Add an air conditioner",
+          "outdoor_unit": "Add an outdoor unit for indoor units already set up"
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "[%key:component::mitsubishi_wf_rac::config::step::user::data::host%]",
+          "port": "[%key:component::mitsubishi_wf_rac::config::step::user::data::port%]",
+          "force_update": "[%key:component::mitsubishi_wf_rac::config::step::user::data::force_update%]"
+        },
+        "description": "[%key:component::mitsubishi_wf_rac::config::step::user::description%]",
+        "title": "[%key:component::mitsubishi_wf_rac::config::step::user::title%]",
+        "data_description": {
+          "host": "[%key:component::mitsubishi_wf_rac::config::step::user::data_description::host%]",
+          "port": "[%key:component::mitsubishi_wf_rac::config::step::user::data_description::port%]",
+          "force_update": "[%key:component::mitsubishi_wf_rac::config::step::user::data_description::force_update%]"
+        }
+      },
+      "outdoor_unit": {
+        "title": "Outdoor unit",
+        "description": "The readings of the outdoor unit - compressor frequency, operating current, hot gas temperature, outdoor coil, outdoor temperature - arrive through the indoor units and are listed with them. On a multi-split, every indoor unit sharing the outdoor unit reports them with the same value. This adds the outdoor unit as a device of its own that reads them once, from whichever of its indoor units can currently deliver them. It connects to nothing itself, and the indoor units stay as they are.",
+        "data": {
+          "name": "Name",
+          "members": "Indoor units"
+        },
+        "data_description": {
+          "name": "What the outdoor unit's device is called. Its entities are named after it.",
+          "members": "The indoor units connected to this outdoor unit: one on a single-split, all that share it on a multi-split. Units that already belong to another outdoor unit are not listed."
         }
       },
       "discovery_confirm": {
@@ -36,6 +66,16 @@
           "host": "[%key:component::mitsubishi_wf_rac::config::step::user::data_description::host%]",
           "port": "[%key:component::mitsubishi_wf_rac::config::step::user::data_description::port%]"
         }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Indoor units of this outdoor unit",
+        "description": "Change which indoor units share this outdoor unit.",
+        "data": {
+          "members": "Indoor units"
+        },
+        "data_description": {
+          "members": "[%key:component::mitsubishi_wf_rac::config::step::outdoor_unit::data_description::members%]"
+        }
       }
     },
     "error": {
@@ -43,13 +83,15 @@
       "cannot_connect": "Could not connect with the Airco: {reason}",
       "invalid_host": "[%key:common::config_flow::error::invalid_host%]",
       "host_already_configured": "Airco IP already configured as [{error_name}]",
-      "too_many_devices_registered": "There are too many devices registered for this airco. Please delete a device (in the app) or do a factory reset of the module."
+      "too_many_devices_registered": "There are too many devices registered for this airco. Please delete a device (in the app) or do a factory reset of the module.",
+      "too_few_members": "Pick at least one indoor unit."
     },
     "abort": {
       "existing_instance_updated": "Updated existing configuration.",
       "already_configured": "[%key:common::config_flow::abort::already_configured_service%]",
       "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]",
-      "wrong_device": "This is a different air conditioner than the one this entry was set up for. Point it back at the original unit, or add the other one as its own entry."
+      "wrong_device": "This is a different air conditioner than the one this entry was set up for. Point it back at the original unit, or add the other one as its own entry.",
+      "not_enough_indoor_units": "Every indoor unit already belongs to an outdoor unit. Add an indoor unit first."
     }
   },
   "issues": {

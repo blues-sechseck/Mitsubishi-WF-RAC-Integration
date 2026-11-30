@@ -5,13 +5,15 @@
       "cannot_connect": "Konnte keine Verbindung zur Klimaanlage herstellen: {reason}",
       "invalid_host": "Ungültiger Hostname oder ungültige IP-Adresse",
       "host_already_configured": "Klima IP bereits konfiguriert als [{error_name}]",
-      "too_many_devices_registered": "Für diese Klimaanlage sind zu viele Geräte registriert. Bitte löschen Sie ein Gerät (in der App) oder führen Sie einen Werksreset des Moduls durch."
+      "too_many_devices_registered": "Für diese Klimaanlage sind zu viele Geräte registriert. Bitte löschen Sie ein Gerät (in der App) oder führen Sie einen Werksreset des Moduls durch.",
+      "too_few_members": "Mindestens ein Innengerät auswählen."
     },
     "abort": {
       "existing_instance_updated": "Vorhandene Konfiguration aktualisiert.",
       "already_configured": "Klima ist bereits konfiguriert",
       "reconfigure_successful": "Neukonfiguration erfolgreich",
-      "wrong_device": "Hinter dieser Adresse antwortet ein anderes Klimagerät als das, für das dieser Eintrag angelegt wurde. Trage wieder die Adresse des ursprünglichen Geräts ein, oder lege für das andere einen eigenen Eintrag an."
+      "wrong_device": "Hinter dieser Adresse antwortet ein anderes Klimagerät als das, für das dieser Eintrag angelegt wurde. Trage wieder die Adresse des ursprünglichen Geräts ein, oder lege für das andere einen eigenen Eintrag an.",
+      "not_enough_indoor_units": "Jedes Innengerät gehört bereits zu einem Außengerät. Zuerst ein Innengerät hinzufügen."
     },
     "step": {
       "user": {
@@ -26,7 +28,37 @@
           "force_update": "Fügt dieses Klimagerät hinzu, obwohl bereits ein anderer Eintrag dieselbe IP-Adresse verwendet. Gedacht für ein Gerät, dessen alter Eintrag verloren ging: Das Modul nimmt jeweils nur eine Verbindung an, zwei Einträge darauf erzeugen Fehler im Protokoll."
         },
         "description": "Bitte geben Sie die korrekten Informationen ein, um die Klimaanlage manuell hinzuzufügen",
+        "title": "WF-RAC AC Verbindungs-Info",
+        "menu_options": {
+          "airco": "Klimagerät hinzufügen",
+          "outdoor_unit": "Außengerät für bereits eingerichtete Innengeräte hinzufügen"
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Host (IP) Adresse",
+          "port": "Port",
+          "force_update": "Doppelte IP-Adresse ignorieren"
+        },
+        "data_description": {
+          "host": "Die lokale IP-Adresse des WLAN-Moduls im Klimagerät. Eine geänderte Adresse wird übernommen, sobald sich das Modul wieder ankündigt; vergeben Sie im Router eine feste Adresse oder korrigieren Sie sie hier, falls das ausbleibt.",
+          "port": "Der Port, auf dem die lokale Schnittstelle des Moduls lauscht. Belassen Sie 51443, sofern Ihr Modul keinen anderen ankündigt.",
+          "force_update": "Fügt dieses Klimagerät hinzu, obwohl bereits ein anderer Eintrag dieselbe IP-Adresse verwendet. Gedacht für ein Gerät, dessen alter Eintrag verloren ging: Das Modul nimmt jeweils nur eine Verbindung an, zwei Einträge darauf erzeugen Fehler im Protokoll."
+        },
+        "description": "Bitte geben Sie die korrekten Informationen ein, um die Klimaanlage manuell hinzuzufügen",
         "title": "WF-RAC AC Verbindungs-Info"
+      },
+      "outdoor_unit": {
+        "title": "Außengerät",
+        "description": "Die Werte des Außengeräts – Kompressorfrequenz, Betriebsstrom, Heißgastemperatur, Außen-Wärmetauscher, Außentemperatur – kommen über die Innengeräte und stehen dort mit in der Liste. Bei einer Multi-Split-Anlage meldet jedes Innengerät am selben Außengerät sie mit demselben Wert. Hiermit bekommt das Außengerät ein eigenes Gerät, das diese Werte einmal liest – von dem Innengerät, das sie gerade liefern kann. Es baut selbst keine Verbindung auf, und die Innengeräte bleiben, wie sie sind.",
+        "data": {
+          "name": "Name",
+          "members": "Innengeräte"
+        },
+        "data_description": {
+          "name": "So heißt das Gerät des Außengeräts. Seine Entitäten werden danach benannt.",
+          "members": "Die Innengeräte, die an diesem Außengerät hängen: eines bei einer Single-Split-Anlage, bei Multi-Split alle, die es sich teilen. Geräte, die schon zu einem anderen Außengerät gehören, stehen nicht in der Liste."
+        }
       },
       "discovery_confirm": {
         "description": "Die Klima mit der ID: {id}, IP: {host} und Port: {port} wurde gefunden. Der Port ist normalerweise 51443 — bei Abweichung unten korrigieren.",
@@ -49,6 +81,16 @@
         },
         "description": "Aktualisieren Sie die Verbindungsdaten für diese Klimaanlage.",
         "title": "WF-RAC-Verbindung neu konfigurieren"
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Innengeräte dieses Außengeräts",
+        "description": "Ändern, welche Innengeräte an diesem Außengerät hängen.",
+        "data": {
+          "members": "Innengeräte"
+        },
+        "data_description": {
+          "members": "Die Innengeräte, die an diesem Außengerät hängen: eines bei einer Single-Split-Anlage, bei Multi-Split alle, die es sich teilen. Geräte, die schon zu einem anderen Außengerät gehören, stehen nicht in der Liste."
+        }
       }
     }
   },
