@@ -52,7 +52,12 @@ from .foreign_writers import (
     request_stops_unit_issue_id,
     status_request_unsupported_issue_id,
 )
-from .outdoor import OutdoorUnit, is_outdoor_unit_entry, notify_indoor_unit_changed
+from .outdoor import (
+    OutdoorUnit,
+    async_release_members,
+    is_outdoor_unit_entry,
+    notify_indoor_unit_changed,
+)
 from .outdoor_group import get_tracker
 from .reduced_status import (
     async_remove_unsupported_entities,
@@ -485,6 +490,10 @@ async def async_unload_entry(
         data = getattr(entry, "runtime_data", None)
         if unloaded and isinstance(data, OutdoorUnitData):
             data.unit.async_stop()
+        if unloaded and entry.disabled_by is not None:
+            # Disabled, not reloaded: nothing is coming back to read for
+            # the members, so they get their copies back.
+            async_release_members(hass, entry)
         return unloaded
 
     # Before the entities go: an outdoor unit reading from this module holds
@@ -527,6 +536,7 @@ async def async_remove_entry(
 
     if is_outdoor_unit_entry(entry):
         # No module behind it: no account slot to release, no stored trace.
+        async_release_members(hass, entry)
         return
 
     # Operator and device ids are shared by every entry of one airco, so
