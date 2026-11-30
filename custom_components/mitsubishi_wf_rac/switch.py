@@ -1,7 +1,7 @@
-"""Silent operation, and registry cleanup for switches no longer created.
+"""Silent operation, 3D auto, and registry cleanup for switches no longer created.
 
-HACS only: core publishes no switch. Besides the silent operation switch the
-platform drops two switches that earlier HACS releases created.
+HACS only: core publishes no switch. Besides the silent operation and 3D auto
+switches the platform drops two switches that earlier HACS releases created.
 """
 # pylint: disable = too-few-public-methods
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from pywfrac import SERVICE_DATA_CODE_BY_FIELD
+from pywfrac import SERVICE_DATA_CODE_BY_FIELD, AirconCommands
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
@@ -41,6 +41,9 @@ async def async_setup_entry(
     # state block does not answer (#431).
     if not device.reduced_status_block:
         entities.append(SilentOperationSwitch(device))
+    # Same Entrust capability gate as the 3d_auto swing modes in climate.py.
+    if device.airco.Capabilities.entrust:
+        entities.append(ThreeDAutoSwitch(device))
 
     _async_remove_self_clean_switch(hass, device)
     _async_remove_home_leave_mode_switch(hass, device)
@@ -84,6 +87,39 @@ class SilentOperationSwitch(WfRacEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: object) -> None:
         """Switch silent operation off."""
         await self.coordinator.async_set_silent_operation(False)
+
+
+class ThreeDAutoSwitch(WfRacEntity, SwitchEntity):
+    """3D auto on its own, the way the IR remote's 3D AUTO key toggles it.
+
+    Only the Entrust flag is written. While it is set the unit keeps the vane
+    positions it had before, and every command carries them from the last
+    status, so clearing the flag alone brings both vanes back there. Picking a
+    swing position on the climate entity leaves 3D auto as well, but has to
+    name the new position. Verified on hardware for #461.
+    """
+
+    _attr_translation_key = "3d_auto"
+
+    def __init__(self, device: Device) -> None:
+        """Set up the switch."""
+        super().__init__(device)
+        self._attr_unique_id = f"{DOMAIN}-{device.airco_id_lower}-3d-auto"
+        self._apply_state()
+
+    def _mark_state_unknown(self) -> None:
+        self._attr_is_on = None
+
+    def _update_state(self) -> None:
+        self._attr_is_on = self.coordinator.airco.Entrust
+
+    async def async_turn_on(self, **kwargs: object) -> None:
+        """Start 3D auto."""
+        await self.coordinator.async_queue_command({AirconCommands.Entrust: True})
+
+    async def async_turn_off(self, **kwargs: object) -> None:
+        """Leave 3D auto, back to the vane positions the unit kept."""
+        await self.coordinator.async_queue_command({AirconCommands.Entrust: False})
 
 
 def _async_remove_home_leave_mode_switch(hass: HomeAssistant, device: Device) -> None:

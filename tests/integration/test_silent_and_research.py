@@ -169,7 +169,7 @@ async def test_switch_follows_the_unit_and_waits_for_an_answer(hass, platform_de
     entry = MagicMock(runtime_data=MagicMock(device=platform_device))
     added: list = []
     await switch.async_setup_entry(hass, entry, added.extend)
-    (silent,) = added
+    (silent,) = [e for e in added if isinstance(e, switch.SilentOperationSwitch)]
 
     assert silent.coordinator_context == SERVICE_DATA_SILENT_OPERATION
     assert silent.available is False
@@ -178,6 +178,40 @@ async def test_switch_follows_the_unit_and_waits_for_an_answer(hass, platform_de
     silent._apply_state()
     assert silent.available is True
     assert silent.is_on is True
+
+
+# --- 3D auto switch ---------------------------------------------------------
+
+
+def _three_d_auto(platform_device) -> switch.ThreeDAutoSwitch:
+    entity = switch.ThreeDAutoSwitch(platform_device)
+    platform_device.async_queue_command = AsyncMock()
+    return entity
+
+
+def test_three_d_auto_switch_follows_entrust(platform_device):
+    entity = _three_d_auto(platform_device)
+    assert entity.entity_category is None
+    assert entity.entity_registry_enabled_default is True
+
+    for entrust in (True, False):
+        platform_device._airco.Entrust = entrust
+        entity._apply_state()
+        assert entity.is_on is entrust
+
+
+@pytest.mark.parametrize(("service", "entrust"), [("on", True), ("off", False)])
+async def test_three_d_auto_switch_writes_entrust_alone(
+    platform_device, service, entrust
+):
+    """Nothing but Entrust: the vanes come back from the unit's last status."""
+    entity = _three_d_auto(platform_device)
+
+    await getattr(entity, f"async_turn_{service}")()
+
+    platform_device.async_queue_command.assert_awaited_once_with(
+        {AirconCommands.Entrust: entrust}
+    )
 
 
 # --- research request scheduling --------------------------------------------

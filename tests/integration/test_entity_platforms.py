@@ -278,12 +278,23 @@ async def test_platform_option_and_capability_gates(hass, platform_device):
         False,
     ]
     # Silent operation is offered on every unit and decided by its answer,
-    # not by a capability flag - but only for those who switch it on.
+    # not by a capability flag - but only for those who switch it on. 3D auto
+    # follows the Entrust capability, like the 3d_auto swing modes.
     switches = await _entities(switch.async_setup_entry, hass, entry)
     assert [
         (entity.unique_id, entity.entity_registry_enabled_default)
         for entity in switches
-    ] == [(f"{DOMAIN}-airco-id-silent-operation", False)]
+    ] == [
+        (f"{DOMAIN}-airco-id-silent-operation", False),
+        (f"{DOMAIN}-airco-id-3d-auto", True),
+    ]
+    platform_device.airco.Capabilities = replace(
+        platform_device.airco.Capabilities, entrust=False
+    )
+    switches = await _entities(switch.async_setup_entry, hass, entry)
+    assert [entity.unique_id for entity in switches] == [
+        f"{DOMAIN}-airco-id-silent-operation"
+    ]
 
     platform_device.firmware_check.enabled = False
     assert await _entities(update.async_setup_entry, hass, entry) == []
