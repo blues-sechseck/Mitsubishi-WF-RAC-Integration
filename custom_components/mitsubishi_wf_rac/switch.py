@@ -96,7 +96,7 @@ class ThreeDAutoSwitch(WfRacEntity, SwitchEntity):
     positions it had before, and every command carries them from the last
     status, so clearing the flag alone brings both vanes back there. Picking a
     swing position on the climate entity leaves 3D auto as well, but has to
-    name the new position. Verified on hardware for #461.
+    name the new position.
     """
 
     _attr_translation_key = "3d_auto"
