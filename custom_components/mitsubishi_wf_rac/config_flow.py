@@ -8,7 +8,7 @@ import logging
 from typing import Any
 from uuid import uuid4
 
-from pywfrac import RESULT_CODES, Repository, WfRacError
+from pywfrac import RESULT_CODES, AccountManagementVersion, Repository, WfRacError
 
 # HA 2026.10 types flow and service schemas against probatio. voluptuous
 # stays until the floor in hacs.json reaches that release, so the call
@@ -32,6 +32,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
+from .account_slots import result_code
 from .const import (
     AC_CERT_FILENAME,
     CONF_AIRCO_ID,
@@ -204,11 +205,23 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(airco_id.lower())
             self._abort_if_unique_id_configured()
 
+        await self._async_choose_account_format(repository, airco_id)
         _LOGGER.debug("Registering this controller on airco [%s]", airco_id)
         try:
             result = await repository.update_account_info(
                 airco_id, hass.config.time_zone
             )
+            if (
+                result_code(result) == 20
+                and repository.account_management_version is AccountManagementVersion.V1
+                and await self._async_switch_to_v2(repository)
+            ):
+                # 20 is how newer firmware refuses the old format; the
+                # version rule missed this unit, so the MAC format gets the
+                # one retry the old format had.
+                result = await repository.update_account_info(
+                    airco_id, hass.config.time_zone
+                )
         except (
             WfRacError,
             KeyError,
@@ -250,6 +263,39 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         return data
+
+    @staticmethod
+    async def _async_choose_account_format(
+        repository: Repository, airco_id: str
+    ) -> None:
+        """Register in the format the unit's firmware calls for.
+
+        Newer module firmware takes registrations and writes only under the
+        unit's MAC (V2) and refuses the old format with result 20. Reading
+        the status is not account-checked, so it can tell which one applies
+        before a slot is spent. Anything unreadable leaves the old format.
+        """
+        try:
+            status = await repository.async_get_status(airco_id)
+        except (WfRacError, KeyError, TypeError, ValueError) as ex:
+            _LOGGER.debug("Could not read the firmware before registering: %s", ex)
+            return
+        if repository.detect_account_management(status) is AccountManagementVersion.V2:
+            await WfRacConfigFlow._async_switch_to_v2(repository)
+
+    @staticmethod
+    async def _async_switch_to_v2(repository: Repository) -> bool:
+        """Put the repository on V2; False when the unit's MAC cannot be read."""
+        try:
+            mac = await repository.async_get_device_mac()
+        except (WfRacError, KeyError, TypeError, ValueError) as ex:
+            _LOGGER.debug("Could not read the unit's MAC: %s", ex)
+            mac = None
+        if not mac:
+            repository.configure_account_management(AccountManagementVersion.V1)
+            return False
+        repository.configure_account_management(AccountManagementVersion.V2, mac)
+        return True
 
     async def _async_fetch_operator_id(self) -> str:
         """Fetch UUID operator id if exists otherwise create it."""

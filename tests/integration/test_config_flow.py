@@ -5,11 +5,11 @@ options flow. Repository (the HTTP layer) is patched out - no real network.
 import json
 from pathlib import Path
 import re
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pywfrac import WfRacError
+from pywfrac import AccountManagementVersion, WfRacError
 
 from custom_components import mitsubishi_wf_rac
 from custom_components.mitsubishi_wf_rac.config_flow import (
@@ -43,10 +43,17 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 
-def _mock_repository(airco_id="airco-1", update_result=0):
+def _mock_repository(
+    airco_id="airco-1", update_result=0, version=AccountManagementVersion.V1
+):
     repo = AsyncMock()
     repo.get_airco_id.return_value = airco_id
     repo.update_account_info.return_value = {"result": update_result}
+    repo.async_get_device_mac.return_value = "a0b1c2d3e4f5"
+    # The account format is chosen synchronously from the status answer.
+    repo.detect_account_management = MagicMock(return_value=version)
+    repo.configure_account_management = MagicMock()
+    repo.account_management_version = version
     return repo
 
 
@@ -103,6 +110,44 @@ async def test_user_flow_success_creates_entry(hass: HomeAssistant):
     assert result["options"][CONF_FIRMWARE_UPDATE_CHECK] is False
     assert CONF_OPERATOR_ID in result["data"]
     assert CONF_DEVICE_ID in result["data"]
+
+
+async def test_user_flow_registers_under_the_mac_on_v2_firmware(hass: HomeAssistant):
+    repo = _mock_repository(version=AccountManagementVersion.V2)
+    with _patch_repository(repo):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.168.1.50", "port": 51443}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    repo.configure_account_management.assert_called_once_with(
+        AccountManagementVersion.V2, "a0b1c2d3e4f5"
+    )
+    repo.update_account_info.assert_awaited_once()
+
+
+async def test_user_flow_retries_under_the_mac_when_the_old_format_gets_20(
+    hass: HomeAssistant,
+):
+    # The version rule missed the unit; 20 is how it refuses the old format.
+    repo = _mock_repository()
+    repo.update_account_info.side_effect = [{"result": 20}, {"result": 0}]
+    with _patch_repository(repo):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.168.1.50", "port": 51443}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    repo.configure_account_management.assert_called_with(
+        AccountManagementVersion.V2, "a0b1c2d3e4f5"
+    )
+    assert repo.update_account_info.await_count == 2
 
 
 async def test_user_flow_invalid_host_shows_error(hass: HomeAssistant):
