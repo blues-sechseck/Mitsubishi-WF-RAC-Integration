@@ -224,6 +224,9 @@ in, every command bounces.
 **What changes under V2.** Only the three write commands move. `getAirconStat`
 and `getDeviceInfo` stay exactly as in §2.3, `apiVer` `"1.0"` and your own
 `operatorId` included. `[APP]` `[UR]`
+`setNetworkInfo` stays V1 as well: during Wi-Fi setup the app sends
+`updateAccountInfo` in the V2 format, then `setNetworkInfo` with `apiVer`
+`"1.0"` and its own `operatorId`. `[APP]`
 
 | Command | `apiVer` | `operatorId` | `contents` |
 | --- | --- | --- | --- |
