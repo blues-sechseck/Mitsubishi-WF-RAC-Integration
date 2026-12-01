@@ -54,6 +54,9 @@ FOREIGN_ACTIVITY_BACKOFF = timedelta(minutes=3)
 # the `expires` a poll reports is exactly that deadline. Which is what lets a
 # write whose answer never arrived be recognised by the deadline it left.
 WRITE_LOCK_SECONDS: Final = 60
+# Under account management V2 an accepted write, ours or the app's, sets the
+# deadline one second past its timestamp.
+V2_WRITE_LOCK_SECONDS: Final = 1
 
 # What the settings look like on a unit that applied an all-zero command block.
 # Every field in it decodes to the lowest value it can hold: power off, mode
@@ -192,8 +195,9 @@ class ForeignWriterWatch:
         rise at all, because nothing confirmed it happened. A foreign write
         lands outside that window unless it was sent in the same second or two.
         """
-        low = first_stamp + WRITE_LOCK_SECONDS
-        high = last_stamp + WRITE_LOCK_SECONDS
+        lock = self._device.write_lock_seconds
+        low = first_stamp + lock
+        high = last_stamp + lock
         if self._unanswered_deadlines is not None:
             low = min(low, self._unanswered_deadlines[0])
             high = max(high, self._unanswered_deadlines[1])

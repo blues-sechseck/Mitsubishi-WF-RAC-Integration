@@ -15,6 +15,7 @@ from pywfrac import (
     SERVICE_DATA_CODES,
     SERVICE_DATA_INDOOR_COIL_RAW,
     SERVICE_DATA_SILENT_OPERATION,
+    AccountManagementVersion,
     Aircon,
     AirconCommands,
     AirconStat,
@@ -57,7 +58,11 @@ from .const import (
 from .defrost_trace import DefrostTrace, create_store
 from .external_temperature import ExternalTemperatureFeed
 from .firmware_check import FirmwareUpdateCheck
-from .foreign_writers import ForeignWriterWatch
+from .foreign_writers import (
+    V2_WRITE_LOCK_SECONDS,
+    WRITE_LOCK_SECONDS,
+    ForeignWriterWatch,
+)
 from .home_leave import HomeLeaveMode
 from .service_data import (
     RESEARCH_CONTEXT,
@@ -749,7 +754,14 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         stamp the request honestly instead: it renews the command's lease
         rather than trimming it, at the cost of holding the lock for that one
         cycle.
+
+        Never under account management V2: its lock runs a second, so there is
+        nothing to give up, and the module takes its clock from the request's
+        timestamp - a backdated request sees every write of the last minute,
+        the app's included, as a lock still running and is refused.
         """
+        if self.write_lock_seconds < WRITE_LOCK_SECONDS:
+            return timedelta(0)
         if self._last_command_at is not None and (
             dt_util.utcnow() - self._last_command_at < MIN_TIME_BETWEEN_UPDATES
         ):
@@ -1200,6 +1212,13 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
     def updated_by(self) -> str | None:
         """Return what last updated the airco's state ('local' or a foreign account)."""
         return self._updated_by
+
+    @property
+    def write_lock_seconds(self) -> int:
+        """How long a write the unit accepted locks out other clients."""
+        if self._api.account_management_version is AccountManagementVersion.V2:
+            return V2_WRITE_LOCK_SECONDS
+        return WRITE_LOCK_SECONDS
 
     @property
     def account_expires(self) -> int | None:
