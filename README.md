@@ -17,14 +17,6 @@ not affiliated with or endorsed by Mitsubishi Heavy Industries.
 > your unit uses MELCloud, see Home Assistant's built-in
 > [MELCloud integration](https://www.home-assistant.io/integrations/melcloud/) instead.
 
-> [!WARNING]
-> **New module firmware needs the beta.** Since 30 November 2026 the Smart M-Air app offers
-> firmware **010/142** (`WF-RAC`), **033/222** (`WF-RAC-HTTPS`) and **054** (`WCBN4612L`). It
-> changes how a client has to identify itself when it sends a command. With the current stable
-> release the unit can still be read, but every command is rejected. Only **2026.12-beta2** and
-> later support the new firmware. Please note: a firmware update can't be undone, so if you
-> depend on the stable release, hold off updating the unit until a final release supports it.
-
 # Supported devices
 
 Any Mitsubishi Heavy Industries air conditioner that ships with the **WF-RAC** WiFi module — the
