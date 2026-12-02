@@ -74,6 +74,13 @@ class ExternalTemperatureFeed:
         # ServiceDataChannel): the armed value is kept, but frames carry the
         # sentinel and none is sent for it until the unit answers again.
         self._suspended = False
+        # The whole-degree setpoint the unit holds while the climate entity
+        # shows that setpoint plus half a degree. The unit rounds a half-degree
+        # setpoint up, so while a room temperature is fed the half step is
+        # carried by that value instead: the setpoint goes out lowered by
+        # half a degree and the room is reported half a degree colder. Kept
+        # here because corrected() is what applies it to a frame.
+        self.half_step: float | None = None
 
     @property
     def suspended(self) -> bool:
@@ -322,6 +329,9 @@ class ExternalTemperatureFeed:
 
         Heating is the mirror image, and zero - the default - changes nothing.
 
+        A half step (see half_step) lowers the value by a further half kelvin
+        in every regulating mode and composes additively with the overshoot.
+
         Dry has a correction of its own rather than sharing the cooling one.
         It cools too, so the sign matches, but its airflow and its thermostat
         band are not the cooling ones: the band is wider and, on the one unit
@@ -340,14 +350,20 @@ class ExternalTemperatureFeed:
         if temperature is None:
             return None
         overshoot = self._resolve_overshoot(operation_mode)
-        if not overshoot:
-            return temperature
         if operation_mode in (OPERATION_MODE_COOL, OPERATION_MODE_DRY):
-            bent = temperature - overshoot
+            shift = -overshoot
         elif operation_mode == OPERATION_MODE_HEAT:
-            bent = temperature + overshoot
+            shift = overshoot
         else:
             return temperature
+        # A half-degree setpoint was sent one half lower, so the unit has to
+        # see the room that much colder to stop where the half is reached -
+        # in heating as much as in cooling.
+        if self.half_step is not None:
+            shift -= 0.5
+        if not shift:
+            return temperature
+        bent = temperature + shift
         return min(max(bent, EXTERNAL_TEMPERATURE_MIN), EXTERNAL_TEMPERATURE_MAX)
 
     def _resolve_overshoot(self, operation_mode: int) -> float:

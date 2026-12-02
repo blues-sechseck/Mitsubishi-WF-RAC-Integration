@@ -48,6 +48,10 @@ async def async_get_config_entry_diagnostics(
             "led_status": device.led_status,
             "auto_heating": device.auto_heating,
             "port": device.port,
+            # Whether the setpoint shown is half a degree above the whole
+            # degree the unit holds, the half being carried by the fed room
+            # temperature.
+            "half_step_active": device.external_temperature.half_step is not None,
         },
         # Refusals only reach the log at debug level, so this is where a
         # report shows whether the unit has been declining commands.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+import math
 from typing import Any
 
 from pywfrac import (
@@ -42,7 +43,7 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
@@ -121,12 +122,16 @@ class ExternalTemperatureOverrideData(ExtraStoredData):
     # longer name a source, and asking them would write False for exactly the
     # value this flag exists to catch.
     from_source: bool = False
+    # The whole-degree setpoint the unit holds while the card shows it plus a
+    # half degree (see ExternalTemperatureFeed.half_step).
+    half_step: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """Serialise for the restore-state store."""
         return {
             "external_temperature_override": self.external_temperature_override,
             "from_source": self.from_source,
+            "half_step": self.half_step,
         }
 
 
@@ -160,6 +165,14 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
     # Provenance of the value above, kept for extra_restore_state_data - see
     # ExternalTemperatureOverrideData.from_source.
     _external_temperature_from_source: bool = False
+    # Setpoint writes in flight that decide the half step (see
+    # _reconcile_half_step): while one runs, the unit's reported setpoint is
+    # not yet the one just sent and must not be read as a foreign change.
+    _half_writes: int = 0
+    # False from a restart until the feed's own logic has spoken, while a
+    # restored half step waits for a source that has not reported yet: "no
+    # value yet" is not "feed stopped".
+    _half_feed_settled: bool = True
 
     _attr_supported_features: ClimateEntityFeature = SUPPORT_FLAGS
     # Annotations only: no value, so nothing is defined on the class.
@@ -179,7 +192,9 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
     # 0.5 K is what the wire format carries: the setpoint byte is
     # int(PresetTemp / 0.5), which truncates. Without declaring the step, HA
     # offers 0.1 K and the unit silently drops the remainder - 21.4 arrives as
-    # 21.0. A target_offset that isn't a multiple of 0.5 still shifts the
+    # 21.0. The unit itself works in whole degrees and rounds a half up, unless
+    # a fed room temperature carries the half (see _reconcile_half_step). A
+    # target_offset that isn't a multiple of 0.5 still shifts the
     # displayed target off the grid; that is the offset's job, and it stays
     # visible rather than the UI promising a resolution the device lacks.
     _attr_target_temperature_step: float = 0.5
@@ -223,6 +238,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         await super().async_added_to_hass()
         source = self._external_temperature_source
         stored = await self.async_get_last_extra_data()
+        self._restore_half_step(stored)
         if source is None:
             self._restore_external_temperature_override(stored)
         else:
@@ -315,16 +331,21 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         self._external_temperature_override = temperature
         self._external_temperature_from_source = from_source and temperature is not None
         self.coordinator.set_external_temperature_override(temperature)
+        self._reconcile_half_step()
         self._apply_state()
         self.async_write_ha_state()
 
-    def _set_external_temperature_from_sources(self) -> None:
+    def _set_external_temperature_from_sources(self, *, decided: bool = False) -> None:
         """Arm the main source's value, else the fallback's, else release.
 
         Both are read from the state machine rather than from the event that
         woke us: either one changing can change which of them is in use. Only
         a changed protocol value is armed, so a switch between sources that
         lands on the same value costs no frame.
+
+        decided says a source reported, as opposed to the setup looking at a
+        source that has not yet: only then does an unusable reading count as
+        the feed having stopped for a restored half step.
         """
         main = self._external_temperature_source
         if main is None:
@@ -348,6 +369,8 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         source_changed = active != self.coordinator.external_temperature_active_source
         if source_changed:
             self.coordinator.set_external_temperature_active_source(active)
+        if decided:
+            self._half_feed_settled = True
         if temperature != self._external_temperature_override:
             self._set_external_temperature_override(temperature, from_source=True)
         elif source_changed:
@@ -359,7 +382,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         self, event: Event[EventStateChangedData]
     ) -> None:
         """Keep the override tied to the sources' availability and values."""
-        self._set_external_temperature_from_sources()
+        self._set_external_temperature_from_sources(decided=True)
 
     def _restore_external_temperature_override(
         self, stored: ExtraStoredData | None
@@ -414,12 +437,26 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         self._external_temperature_override = value
         self.coordinator.set_external_temperature_override(value)
 
+    def _restore_half_step(self, stored: ExtraStoredData | None) -> None:
+        """Take the remembered half step back into the feed.
+
+        Whether it still holds is decided against the unit's reported setpoint
+        and the feed state by the first _reconcile_half_step().
+        """
+        if stored is None:
+            return
+        restored = stored.as_dict().get("half_step")
+        if isinstance(restored, (int, float)) and not isinstance(restored, bool):
+            self.coordinator.external_temperature.half_step = float(restored)
+            self._half_feed_settled = self._external_temperature_source is None
+
     @property
     def extra_restore_state_data(self) -> ExtraStoredData:
         """What async_added_to_hass() reads back after a restart or reload."""
         return ExternalTemperatureOverrideData(
             self._external_temperature_override,
             self._external_temperature_from_source,
+            self.coordinator.external_temperature.half_step,
         )
 
     @property
@@ -633,14 +670,141 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         # nearer to. Rounded rather than refused: the unit cannot hold it
         # either way, and an automation that has always sent tenths should not
         # start failing over it.
-        opts: dict[AirconCommands, Any] = {
-            AirconCommands.PresetTemp: round(target_temp * 2) / 2
-        }
+        wire_temp = round(target_temp * 2) / 2
+        # The unit rounds a half-degree setpoint up. While a room temperature
+        # is fed, the half is carried by that value instead: the whole degree
+        # below goes out and the fed room is lowered by half a degree (see
+        # ExternalTemperatureFeed.corrected).
+        feed = self.coordinator.external_temperature
+        if wire_temp % 1 and self._feed_regulates(target_hvac_mode):
+            wire_temp = float(math.floor(wire_temp))
+            feed.half_step = wire_temp
+        else:
+            feed.half_step = None
+        opts: dict[AirconCommands, Any] = {AirconCommands.PresetTemp: wire_temp}
 
         if requested_hvac_mode is not None:
             opts.update(self._hvac_mode_params(target_hvac_mode))
 
-        await self.coordinator.async_queue_command(opts)
+        await self._queue_counted(opts)
+
+    async def _queue_counted(self, params: dict[AirconCommands, Any]) -> None:
+        """Send a command that decides the half step, shielding it from reconcile."""
+        self._half_writes += 1
+        try:
+            await self.coordinator.async_queue_command(params)
+        finally:
+            self._half_writes -= 1
+
+    async def _queue_with_half_step(
+        self, params: dict[AirconCommands, Any], hvac_mode: HVACMode
+    ) -> None:
+        """Send a command that carries the setpoint a held half step needs.
+
+        A command that is going out anyway - switching on, changing the mode -
+        takes the setpoint with it, so no write of its own follows. Switching
+        off carries nothing: a unit that is off does not regulate, and every
+        write takes the unit's write lock.
+        """
+        if hvac_mode != HVACMode.OFF:
+            params = {**params, **self._half_step_setpoint(hvac_mode)}
+        await self._queue_counted(params)
+
+    def _half_step_setpoint(self, hvac_mode: HVACMode) -> dict[AirconCommands, Any]:
+        """The setpoint a command for this mode must carry, and the step it leaves."""
+        feed = self.coordinator.external_temperature
+        setpoint = float(self.coordinator.airco.PresetTemp)
+        eligible = self._feed_regulates(hvac_mode)
+        if feed.half_step is not None and setpoint == feed.half_step:
+            if eligible:
+                return {}
+            feed.half_step = None
+            return {AirconCommands.PresetTemp: setpoint + 1}
+        if feed.half_step is None and eligible and setpoint % 1:
+            feed.half_step = float(math.floor(setpoint))
+            return {AirconCommands.PresetTemp: feed.half_step}
+        return {}
+
+    def _feed_regulates(self, hvac_mode: HVACMode) -> bool:
+        """Whether the unit regulates on a room temperature we feed it in a mode."""
+        return (
+            hvac_mode in (HVACMode.COOL, HVACMode.HEAT, HVACMode.DRY)
+            and self.coordinator.external_temperature.wire_value is not None
+        )
+
+    @callback
+    def _reconcile_half_step(self) -> None:
+        """Keep the remembered half step in line with the unit and the feed.
+
+        The step only holds while the unit reports exactly the whole degree it
+        was given: any other setpoint was set from the app or the remote, and
+        is shown as it is. It also only holds while a room temperature is fed
+        in cooling, heating or drying - when that stops, the unit would have
+        rounded the half up, so that is what is written; and when it starts
+        under a half-degree setpoint, the setpoint is rewritten as the whole
+        degree below. Neither happens while the unit is off, and the first
+        waits for the feed's own decision after a restart. Both go through the command queue like any other
+        setpoint write, and are not repeated while one is in flight.
+        """
+        if self._half_writes:
+            return
+        feed = self.coordinator.external_temperature
+        airco = self.coordinator.airco
+        setpoint = float(airco.PresetTemp)
+        if feed.half_step is not None and setpoint != feed.half_step:
+            feed.half_step = None
+        try:
+            mode = self._hvac_mode_from_operation
+        except IndexError:
+            # A mode the entity cannot name; _apply_state() reports that.
+            return
+        if feed.wire_value is not None or feed.blocked or feed.ignored:
+            self._half_feed_settled = True
+        # Nothing is written to a unit that is off: it does not regulate, the
+        # write would take its write lock, and the command that switches it on
+        # carries the right setpoint (see _half_step_setpoint).
+        if airco.Operation is False:
+            return
+        regulates = self._feed_regulates(mode)
+        if feed.half_step is not None:
+            if not regulates and self._half_feed_settled:
+                self._write_half_step(setpoint + 1)
+        elif regulates and setpoint % 1:
+            feed.half_step = float(math.floor(setpoint))
+            self._write_half_step(feed.half_step)
+
+    def _write_half_step(self, setpoint: float) -> None:
+        """Write the setpoint a half step change calls for, in the background."""
+        self._half_writes += 1
+        self.coordinator.config_entry.async_create_background_task(
+            self.hass,
+            self._async_write_half_step(setpoint),
+            f"{DOMAIN} half step {self.coordinator.entry_id}",
+        )
+
+    async def _async_write_half_step(self, setpoint: float) -> None:
+        try:
+            await self.coordinator.async_queue_command(
+                {AirconCommands.PresetTemp: setpoint}
+            )
+        except HomeAssistantError as ex:
+            # A step that could not be written is dropped or retried by the
+            # next reconcile, against what the unit reports then.
+            _LOGGER.debug("Could not write the half step setpoint: %s", ex)
+        finally:
+            self._half_writes -= 1
+            feed = self.coordinator.external_temperature
+            if feed.half_step is not None and (
+                float(self.coordinator.airco.PresetTemp) != feed.half_step
+            ):
+                feed.half_step = None
+            self._apply_state()
+            self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._reconcile_half_step()
+        super()._handle_coordinator_update()
 
     @staticmethod
     def _hvac_mode_params(hvac_mode: HVACMode) -> dict[AirconCommands, Any]:
@@ -662,11 +826,15 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
 
     async def async_turn_on(self) -> None:
         """Turn the entity on."""
-        await self.coordinator.async_queue_command({AirconCommands.Operation: True})
+        try:
+            mode = self._hvac_mode_from_operation
+        except IndexError:
+            mode = HVACMode.OFF
+        await self._queue_with_half_step({AirconCommands.Operation: True}, mode)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set new target hvac mode."""
-        await self.coordinator.async_queue_command(self._hvac_mode_params(hvac_mode))
+        await self._queue_with_half_step(self._hvac_mode_params(hvac_mode), hvac_mode)
 
     async def async_set_swing_mode(self, swing_mode: str) -> None:
         """Set new target swing operation."""
@@ -742,6 +910,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
                 translation_domain=DOMAIN,
                 translation_key="external_temperature_source_configured",
             )
+        self._half_feed_settled = True
         self._set_external_temperature_override(temperature)
 
     async def async_turn_off(self) -> None:
@@ -878,6 +1047,9 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         target_offset = self._resolve_target_offset(mode_from_operation)
 
         target = airco.PresetTemp + target_offset
+        half_step = self.coordinator.external_temperature.half_step
+        if half_step is not None and airco.PresetTemp == half_step:
+            target += 0.5
         # While the unit is regulating on a temperature someone supplied, that
         # value is the room and the card shows it - see
         # Device.external_temperature_room_value. What the unit reports back
