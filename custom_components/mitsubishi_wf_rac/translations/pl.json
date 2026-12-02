@@ -99,6 +99,10 @@
       "title": "Encja {entity_id} jest przestarzała",
       "description": "{entity_id} powtarza prędkość wentylatora i ustawienia nawiewu z {climate_entity}. Jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. Użyj zamiast niej trybu wentylatora, trybu nawiewu i poziomego trybu nawiewu z {climate_entity} (akcje climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), a następnie usuń tę encję."
     },
+    "deprecated_home_leave_select": {
+      "title": "Encja {entity_id} jest przestarzała",
+      "description": "Encja {entity_id} jest przestarzała i zostanie usunięta najwcześniej w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. {climate_entity} obsługuje teraz Home Leave sam: wywołaj climate.set_preset_mode z away, gdy urządzenie chłodzi lub grzeje, albo climate.set_temperature z hvac_mode i temperaturą Home Leave (poniżej 18 °C przy grzaniu, 31 °C przy chłodzeniu). Następnie usuń tę encję."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "Encja {entity_id} jest przestarzała",
       "description": "{entity_id} powtarza temperaturę docelową z {climate_entity}. Jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. Użyj zamiast niej atrybutu temperatury docelowej z {climate_entity}, a następnie usuń tę encję."

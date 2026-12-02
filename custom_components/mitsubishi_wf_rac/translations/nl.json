@@ -152,6 +152,10 @@
       "title": "{entity_id} is verouderd",
       "description": "{entity_id} herhaalt de ventilatorsnelheid en de zwenkinstellingen van {climate_entity}. De entiteit is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken haar niet meer aan. Ze wordt gebruikt door: {used_by}. Gebruik in plaats daarvan de ventilatormodus, zwenkmodus en horizontale zwenkmodus van {climate_entity} (acties climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) en verwijder daarna deze entiteit."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} is verouderd",
+      "description": "{entity_id} is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken hem niet meer aan. Hij wordt gebruikt door: {used_by}. {climate_entity} dekt Home Leave nu zelf af: roep climate.set_preset_mode aan met away zolang het toestel koelt of verwarmt, of climate.set_temperature met de hvac_mode en een Home Leave-temperatuur (onder 18 °C bij verwarmen, 31 °C bij koelen). Verwijder daarna deze entiteit."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} is verouderd",
       "description": "{entity_id} herhaalt de doeltemperatuur van {climate_entity}. De entiteit is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken haar niet meer aan. Ze wordt gebruikt door: {used_by}. Gebruik in plaats daarvan het doeltemperatuurattribuut van {climate_entity} en verwijder daarna deze entiteit."

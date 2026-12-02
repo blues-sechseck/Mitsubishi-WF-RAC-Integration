@@ -197,7 +197,9 @@ async def test_platform_entity_composition_and_metadata(hass, platform_device):
             kind in unique_id
             for kind in ("target_temperature", "airco_id", "operator_id", "device_id")
         )
-        or unique_id.endswith(("-host-sensor", "-fan-speed", "-swing-direction"))
+        or unique_id.endswith(
+            ("-host-sensor", "-fan-speed", "-swing-direction", "-home-leave-mode")
+        )
     ]
 
 

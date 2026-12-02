@@ -99,6 +99,10 @@
       "title": "{entity_id} est obsolète",
       "description": "{entity_id} reprend la vitesse du ventilateur et l'oscillation de {climate_entity}. Elle est obsolète et sera supprimée au plus tôt en {removal_version} ; les nouvelles installations ne la créent plus. Elle est utilisée par : {used_by}. Utilisez à la place le mode ventilateur, le mode d'oscillation et le mode d'oscillation horizontale de {climate_entity} (actions climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), puis supprimez cette entité."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} est obsolète",
+      "description": "{entity_id} est obsolète et sera supprimée au plus tôt en {removal_version} ; les nouvelles installations ne la créent plus. Elle est utilisée par : {used_by}. {climate_entity} gère désormais Home Leave : appelez climate.set_preset_mode avec away pendant que l'unité refroidit ou chauffe, ou climate.set_temperature avec le hvac_mode et une température Home Leave (moins de 18 °C en chauffage, 31 °C en refroidissement). Supprimez ensuite cette entité."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} est obsolète",
       "description": "{entity_id} reprend la température cible de {climate_entity}. Elle est obsolète et sera supprimée au plus tôt en {removal_version} ; les nouvelles installations ne la créent plus. Elle est utilisée par : {used_by}. Utilisez à la place l'attribut de température cible de {climate_entity}, puis supprimez cette entité."

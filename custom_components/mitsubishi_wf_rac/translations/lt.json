@@ -152,6 +152,10 @@
       "title": "{entity_id} pasenęs",
       "description": "{entity_id} kartoja {climate_entity} ventiliatoriaus greitį ir sūpavimo nustatymus. Jis pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}. Vietoj to naudokite {climate_entity} ventiliatoriaus režimą, sūpavimo režimą ir horizontalaus sūpavimo režimą (veiksmai climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), tada ištrinkite šį objektą."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} pasenęs",
+      "description": "{entity_id} pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}. {climate_entity} dabar pats valdo Home Leave: kai įrenginys aušina ar šildo, iškvieskite climate.set_preset_mode su away arba climate.set_temperature su hvac_mode ir Home Leave temperatūra (žemiau 18 °C šildant, 31 °C aušinant). Tada ištrinkite šį objektą."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} pasenęs",
       "description": "{entity_id} kartoja {climate_entity} tikslinę temperatūrą. Jis pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}. Vietoj to naudokite {climate_entity} tikslinės temperatūros atributą, tada ištrinkite šį objektą."

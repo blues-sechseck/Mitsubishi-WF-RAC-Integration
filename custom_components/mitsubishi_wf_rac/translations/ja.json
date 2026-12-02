@@ -152,6 +152,10 @@
       "title": "{entity_id} は非推奨です",
       "description": "{entity_id} は {climate_entity} の風量とスイングの設定を重複して表示します。非推奨で、{removal_version} 以降に削除されます。新規インストールでは作成されません。使用中: {used_by}。代わりに {climate_entity} のファンモード、スイングモード、水平スイングモード（アクション climate.set_fan_mode、climate.set_swing_mode、climate.set_swing_horizontal_mode）を使い、このエンティティを削除してください。"
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} は非推奨です",
+      "description": "{entity_id} は非推奨で、早くても {removal_version} で削除されます。新規インストールでは作成されません。使用元: {used_by}。Home Leave は {climate_entity} で直接扱えます。冷房中または暖房中に climate.set_preset_mode を away で呼び出すか、hvac_mode と Home Leave の温度(暖房は 18 °C 未満、冷房は 31 °C)を指定して climate.set_temperature を呼び出してください。その後、このエンティティを削除してください。"
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} は非推奨です",
       "description": "{entity_id} は {climate_entity} の目標温度を重複して表示します。非推奨で、{removal_version} 以降に削除されます。新規インストールでは作成されません。使用中: {used_by}。代わりに {climate_entity} の目標温度の属性を使い、このエンティティを削除してください。"

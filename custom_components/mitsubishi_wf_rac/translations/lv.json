@@ -99,6 +99,10 @@
       "title": "{entity_id} ir novecojusi",
       "description": "{entity_id} atkārto {climate_entity} ventilatora ātrumu un šūpošanās iestatījumus. Tā ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}. Tās vietā izmantojiet {climate_entity} ventilatora režīmu, šūpošanās režīmu un horizontālās šūpošanās režīmu (darbības climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), pēc tam dzēsiet šo vienību."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} ir novecojusi",
+      "description": "{entity_id} ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}. {climate_entity} tagad pats apstrādā Home Leave: kamēr ierīce dzesē vai silda, izsauciet climate.set_preset_mode ar away vai climate.set_temperature ar hvac_mode un Home Leave temperatūru (zem 18 °C apsildē, 31 °C dzesēšanā). Pēc tam dzēsiet šo entītiju."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} ir novecojusi",
       "description": "{entity_id} atkārto {climate_entity} mērķa temperatūru. Tā ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}. Tās vietā izmantojiet {climate_entity} mērķa temperatūras atribūtu, pēc tam dzēsiet šo vienību."

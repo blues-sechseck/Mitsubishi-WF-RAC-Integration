@@ -56,20 +56,20 @@ async def async_setup_entry(
     device: Device = entry.runtime_data.device
     _LOGGER.debug("Setup selects for: %s, %s", device.device_name, device.airco_id)
     # Deprecated: only for an installation that already has them enabled.
+    # The Home Leave Mode select keeps the VacantProperty capability gate of
+    # OccupancyBinarySensor in binary_sensor.py.
+    deprecated: list[SelectEntity] = [
+        HorizontalSwingSelect(device),
+        VerticalSwingSelect(device),
+        FanSpeedSelect(device),
+    ]
+    if device.airco.Capabilities.vacant_property:
+        deprecated.append(HomeLeaveModeSelect(device))
     entities: list[SelectEntity] = [
         entity
-        for entity in (
-            HorizontalSwingSelect(device),
-            VerticalSwingSelect(device),
-            FanSpeedSelect(device),
-        )
+        for entity in deprecated
         if deprecated_entity_wanted(hass, entry.entry_id, "select", entity.unique_id)
     ]
-
-    # Same VacantProperty capability gate as OccupancyBinarySensor in
-    # binary_sensor.py.
-    if device.airco.Capabilities.vacant_property:
-        entities.append(HomeLeaveModeSelect(device))
 
     # Same HomeLeaveMode capability gate as the diagnostic sensors removed by
     # _async_remove_home_leave_mode_sensors() in sensor.py.
@@ -210,6 +210,9 @@ class FanSpeedSelect(WfRacEntity, SelectEntity):
         self._attr_current_option = option
 
 
+# Deprecated: the climate entity enters Home Leave through its away preset and
+# through setpoints in the Home Leave range. Not created for new installations
+# (see deprecations.py).
 class HomeLeaveModeSelect(WfRacEntity, SelectEntity):
     """Select to enter or leave the unit's own Home Leave (vacant property) mode.
 

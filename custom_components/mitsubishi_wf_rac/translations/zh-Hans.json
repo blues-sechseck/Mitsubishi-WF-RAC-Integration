@@ -152,6 +152,10 @@
       "title": "{entity_id} 已弃用",
       "description": "{entity_id} 重复了 {climate_entity} 的风速和摆风设置。它已弃用，最早在 {removal_version} 移除，新安装不再创建它。使用者：{used_by}。请改用 {climate_entity} 的风扇模式、摆风模式和水平摆风模式（操作 climate.set_fan_mode、climate.set_swing_mode、climate.set_swing_horizontal_mode），然后删除此实体。"
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} 已弃用",
+      "description": "{entity_id} 已弃用,最早将在 {removal_version} 移除;新安装不再创建它。使用者:{used_by}。现在 {climate_entity} 可直接处理 Home Leave:在制冷或制热时用 away 调用 climate.set_preset_mode,或用 hvac_mode 和 Home Leave 温度(制热低于 18 °C,制冷为 31 °C)调用 climate.set_temperature。然后删除此实体。"
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} 已弃用",
       "description": "{entity_id} 重复了 {climate_entity} 的目标温度。它已弃用，最早在 {removal_version} 移除，新安装不再创建它。使用者：{used_by}。请改用 {climate_entity} 的目标温度属性，然后删除此实体。"

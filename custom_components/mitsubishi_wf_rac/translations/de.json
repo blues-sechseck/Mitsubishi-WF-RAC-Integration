@@ -152,6 +152,10 @@
       "title": "{entity_id} ist veraltet",
       "description": "{entity_id} wiederholt Lüfterstufe und Lamellenstellung von {climate_entity}. Die Entität ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen sie nicht mehr an. Sie wird verwendet von: {used_by}. Verwende stattdessen Lüftermodus, Schwingmodus und horizontalen Schwingmodus von {climate_entity} (Aktionen climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) und lösche dann diese Entität."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} ist veraltet",
+      "description": "{entity_id} ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen sie nicht mehr an. Sie wird verwendet von: {used_by}. {climate_entity} deckt Home Leave jetzt selbst ab: Rufe climate.set_preset_mode mit away auf, solange das Gerät kühlt oder heizt, oder climate.set_temperature mit dem hvac_mode und einer Home-Leave-Temperatur (unter 18 °C beim Heizen, 31 °C beim Kühlen). Lösche dann diese Entität."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} ist veraltet",
       "description": "{entity_id} wiederholt die Zieltemperatur von {climate_entity}. Die Entität ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen sie nicht mehr an. Sie wird verwendet von: {used_by}. Verwende stattdessen das Attribut für die Zieltemperatur von {climate_entity} und lösche dann diese Entität."

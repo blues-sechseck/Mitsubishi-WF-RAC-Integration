@@ -99,6 +99,10 @@
       "title": "{entity_id} är föråldrad",
       "description": "{entity_id} upprepar fläkthastigheten och svängningsinställningarna i {climate_entity}. Den är föråldrad och tas tidigast bort i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. Använd i stället fläktläget, svängningsläget och det horisontella svängningsläget i {climate_entity} (åtgärderna climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) och ta sedan bort den här entiteten."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} är föråldrad",
+      "description": "{entity_id} är föråldrad och tas bort tidigast i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. {climate_entity} täcker nu Home Leave själv: anropa climate.set_preset_mode med away medan enheten kyler eller värmer, eller climate.set_temperature med hvac_mode och en Home Leave-temperatur (under 18 °C vid värme, 31 °C vid kyla). Ta sedan bort den här entiteten."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} är föråldrad",
       "description": "{entity_id} upprepar måltemperaturen i {climate_entity}. Den är föråldrad och tas tidigast bort i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. Använd i stället attributet för måltemperatur i {climate_entity} och ta sedan bort den här entiteten."

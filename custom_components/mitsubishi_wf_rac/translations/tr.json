@@ -99,6 +99,10 @@
       "title": "{entity_id} kullanımdan kaldırıldı",
       "description": "{entity_id}, {climate_entity} varlığının fan hızını ve salınım ayarlarını tekrarlar. Kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak; yeni kurulumlar artık oluşturmuyor. Kullananlar: {used_by}. Bunun yerine {climate_entity} varlığının fan modunu, salınım modunu ve yatay salınım modunu kullanın (climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode eylemleri), ardından bu varlığı silin."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} kullanımdan kaldırıldı",
+      "description": "{entity_id} kullanımdan kaldırıldı ve en erken {removal_version} sürümünde silinecek; yeni kurulumlar artık bunu oluşturmaz. Şunlar kullanıyor: {used_by}. {climate_entity} artık Home Leave'i kendisi karşılıyor: cihaz soğuturken veya ısıtırken away ile climate.set_preset_mode çağırın ya da hvac_mode ve bir Home Leave sıcaklığıyla (ısıtmada 18 °C altı, soğutmada 31 °C) climate.set_temperature çağırın. Ardından bu varlığı silin."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} kullanımdan kaldırıldı",
       "description": "{entity_id}, {climate_entity} varlığının hedef sıcaklığını tekrarlar. Kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak; yeni kurulumlar artık oluşturmuyor. Kullananlar: {used_by}. Bunun yerine {climate_entity} varlığının hedef sıcaklık özniteliğini kullanın, ardından bu varlığı silin."

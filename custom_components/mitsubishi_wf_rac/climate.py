@@ -195,9 +195,9 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         self._attr_unique_id = self.coordinator.airco_id_lower
         capabilities = device.airco.Capabilities
         features = SUPPORT_FLAGS
-        # HomeLeaveModeSelect in select.py stays: it can name the direction
-        # (away_cool/away_heat), which a single preset cannot, and it is what
-        # existing automations target. Same capability gate as that select.
+        # The away preset is the way into Home Leave; HomeLeaveModeSelect in
+        # select.py is deprecated and only still there for installations that
+        # have it enabled. Same capability gate as that select.
         if capabilities.vacant_property:
             features |= ClimateEntityFeature.PRESET_MODE
             self._attr_preset_modes = [PRESET_NONE, PRESET_AWAY]
@@ -754,7 +754,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         The unit has no single "away" command: it enters the mode on the away
         target of the direction it is running in, so the current hvac_mode
         decides. Auto, dry and fan-only have no such target - name the
-        direction through HomeLeaveModeSelect instead.
+        direction with set_temperature and a hvac_mode instead.
         """
         if preset_mode == PRESET_NONE:
             # A scene restoring "none" after its own setpoint must not

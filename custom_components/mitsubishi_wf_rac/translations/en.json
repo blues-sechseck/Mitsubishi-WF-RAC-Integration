@@ -99,6 +99,10 @@
       "title": "{entity_id} is deprecated",
       "description": "{entity_id} repeats the fan speed and swing settings of {climate_entity}. It is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}. Use the fan mode, swing mode and horizontal swing mode of {climate_entity} instead (actions climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), then delete this entity."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} is deprecated",
+      "description": "{entity_id} is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}. {climate_entity} now covers Home Leave: call climate.set_preset_mode with away while it is cooling or heating, or climate.set_temperature with the hvac_mode and a Home Leave temperature (below 18 °C in heat, 31 °C in cool). Then delete this entity."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} is deprecated",
       "description": "{entity_id} repeats the target temperature of {climate_entity}. It is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}. Use the target temperature attribute of {climate_entity} instead, then delete this entity."

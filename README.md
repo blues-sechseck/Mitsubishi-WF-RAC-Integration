@@ -122,7 +122,7 @@ This integration creates one device per airco with the following entities.
 | | `target_temperature` | 16–30 °C (cool), 18–30 °C (other modes) | Setpoint. Cooling accepts a lower minimum than heating/auto/dry in practice; heating below 18 °C isn't a reliable plain setpoint (see Home Leave Mode for that instead). With a Target Temp. Offset set, the offered range moves with it - see the sign convention below. |
 | | `min_temp` / `max_temp` | °C | The widest range the card offers. On units with the `away` preset it includes Home Leave (10 °C heating, 31 °C cooling), which the unit reports as its target. Not the limits for a setpoint you send: those are the per-mode ranges above. |
 | | `current_temperature` | °C | Indoor temperature as measured by the unit, corrected by the "Indoor Temp. Sensor Offset" option if set. |
-| | `preset_mode` | `none`, `away` | Only on units that report the Vacant bit. `away` is the unit's own Home Leave Mode, entered with the away-target of the direction the unit is currently running in - so it needs `cool` or `heat`, and refuses in `auto`/`dry`/`fan_only`. The Home Leave Mode select names the direction explicitly and works from any mode. |
+| | `preset_mode` | `none`, `away` | Only on units that report the Vacant bit. `away` is the unit's own Home Leave Mode, entered with the away-target of the direction the unit is currently running in - so it needs `cool` or `heat`, and refuses in `auto`/`dry`/`fan_only`. To name the direction, send `climate.set_temperature` with the `hvac_mode` and a Home Leave temperature instead. |
 | | `target_temperature` step | 0.5 °C | The setpoint travels the wire in 0.5 K steps; anything finer is truncated by the unit. |
 | | `hvac_action` | `off`, `idle`, `cooling`, `heating`, `preheating`, `defrosting`, `drying`, `fan` | What the unit is actually doing right now. `idle` means the unit is on but the compressor is stopped (e.g. setpoint satisfied) - same signal as the Compressor Demand binary sensor below. `preheating` means the unit holds the fan back after a heating start until the indoor coil is warm; `defrosting` means the unit is in a reverse-cycle defrost while heating, judged from the status bit that flags it, with the indoor coil as a fallback when the unit gives no status byte. `preheating` comes from operation data and shows up only while at least one operation-data sensor is enabled: it rides along on requests that go out anyway, and the climate entity never causes a request of its own. `defrosting` needs no request, but the coil fallback only works while the coil reading is requested. In `auto` mode, `cooling`/`heating` reflects the unit's own cool/heat decision, not just the configured mode. |
 
@@ -199,8 +199,8 @@ The unit's own frost-protection/low-power standby mode for when nobody's home, w
 
 | Entity | Values | Description |
 |---|---|---|
-| Home Leave Mode (select) | `off`, `away_cool`, `away_heat` | Enters/leaves Home Leave mode in either direction. |
-| `climate.<name>` `preset_mode` | `none`, `away` | The same mode as a thermostat preset, for cards and voice assistants. Entering it uses the direction the unit is running in; the select above is the way to name it. |
+| Home Leave Mode (select) *(deprecated, see [Deprecated](#deprecated))* | `off`, `away_cool`, `away_heat` | Enters/leaves Home Leave mode in either direction. Only present on installations that already have it enabled; the climate entity's `away` preset covers it. |
+| `climate.<name>` `preset_mode` | `none`, `away` | The same mode as a thermostat preset, for cards and voice assistants. Entering it uses the direction the unit is running in; `climate.set_temperature` with a `hvac_mode` and a Home Leave temperature names the direction. |
 | Home Leave Cooling/Heating Temp Rule *(number, disabled by default)* | 10–50 °C | Outdoor/room temperature threshold at which Home Leave engages for that mode. |
 | Home Leave Cooling/Heating Temp Setting *(number, disabled by default)* | 10–50 °C | Target temperature while Home Leave is active for that mode. |
 | Home Leave Cooling/Heating Airflow *(select, disabled by default)* | `auto`, `1`–`4` | Fan speed while Home Leave is active for that mode. |
@@ -257,7 +257,7 @@ every poll and every command, stays on the local network.
 
 # Examples
 
-Set Home Leave Mode automatically when the last person leaves, back to normal when someone returns:
+Set Home Leave Mode automatically when the last person leaves (the unit has to be cooling or heating), back to normal when someone returns:
 
 ```yaml
 automation:
@@ -267,22 +267,22 @@ automation:
         entity_id: zone.home
         to: "0"
     action:
-      - action: select.select_option
+      - action: climate.set_preset_mode
         target:
-          entity_id: select.<name>_home_leave_mode
+          entity_id: climate.<name>
         data:
-          option: away_cool
+          preset_mode: away
   - alias: "AC: back to normal when someone gets home"
     trigger:
       - trigger: state
         entity_id: zone.home
         from: "0"
     action:
-      - action: select.select_option
+      - action: climate.set_preset_mode
         target:
-          entity_id: select.<name>_home_leave_mode
+          entity_id: climate.<name>
         data:
-          option: "off"
+          preset_mode: none
 ```
 
 Notify when the unit reports a fault:
@@ -483,6 +483,7 @@ dashboards as well.
 | Select *Horizontal Swing Direction* | `swing_horizontal_mode` of the climate entity |
 | Select *Vertical Swing Direction* | `swing_mode` of the climate entity |
 | Select *Fan Speed* | `fan_mode` of the climate entity |
+| Select *Home Leave Mode* | `climate.set_preset_mode` with `away` while cooling or heating; or `climate.set_temperature` with a `hvac_mode` and a Home Leave temperature (below 18 °C in heat, 31 °C in cool) to name the direction, or `climate.set_hvac_mode` then the `away` preset |
 | Sensor *Target Temperature* | `temperature` attribute of the climate entity |
 | Diagnostic sensor *Airco ID* | The unit's MAC address, also stored as the device's network connection in Home Assistant |
 | Diagnostic sensor *IP* | Shown, and changeable, under Reconfigure on the integration entry |

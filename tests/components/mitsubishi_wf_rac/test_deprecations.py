@@ -32,6 +32,7 @@ CLIMATE = "climate.living_room"
 FAN_SELECT = f"{DOMAIN}-{AIRCO_ID}-fan-speed"
 AIRCO_ID_SENSOR = f"{DOMAIN}-{AIRCO_ID}-airco_id-sensor"
 TARGET_SENSOR = f"{DOMAIN}-{AIRCO_ID}-target_temperature-sensor"
+HOME_LEAVE_SELECT = f"{DOMAIN}-{AIRCO_ID}-home-leave-mode"
 
 
 def _all_deprecated() -> list[tuple[str, str]]:
@@ -289,3 +290,35 @@ async def test_a_mode_the_unit_does_not_offer_is_a_validation_error(
         )
 
     mock_repository.async_send_command.assert_not_awaited()
+
+
+async def test_the_home_leave_select_is_kept_and_reported_only_when_referenced(
+    hass: HomeAssistant,
+    mock_repository: MagicMock,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """An enabled one stays; the repair names the climate way out, and only if used."""
+    entity_id = _register(hass, mock_config_entry, "select", HOME_LEAVE_SELECT)
+    await _setup(hass, mock_config_entry)
+    issues = ir.async_get(hass)
+    issue_id = deprecated_entity_issue_id(HOME_LEAVE_SELECT)
+
+    assert hass.states.get(entity_id).state != "unavailable"
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+    with patch(
+        "homeassistant.components.script.scripts_with_entity",
+        return_value=["script.leaving"],
+    ):
+        async_update_deprecated_entity_issues(
+            hass, mock_config_entry.entry_id, AIRCO_ID
+        )
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "deprecated_home_leave_select"
+    assert issue.translation_placeholders == {
+        "entity_id": entity_id,
+        "climate_entity": CLIMATE,
+        "used_by": "script.leaving",
+        "removal_version": DEPRECATION_REMOVAL_VERSION,
+    }

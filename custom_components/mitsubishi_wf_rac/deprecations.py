@@ -90,7 +90,8 @@ def deprecated_entity_unique_ids(airco_id_lower: str) -> dict[str, dict[str, str
                 "vertical-swing-direction",
                 "fan-speed",
             )
-        },
+        }
+        | {f"{prefix}-home-leave-mode": "deprecated_home_leave_select"},
         "sensor": {
             f"{prefix}-{ATTR_TARGET_TEMPERATURE}-sensor": (
                 "deprecated_target_temperature_sensor"

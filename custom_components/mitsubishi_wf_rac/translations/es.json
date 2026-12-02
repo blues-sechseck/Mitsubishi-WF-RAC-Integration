@@ -99,6 +99,10 @@
       "title": "{entity_id} está obsoleta",
       "description": "{entity_id} repite la velocidad del ventilador y la oscilación de {climate_entity}. Está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}. Usa en su lugar el modo de ventilador, el modo de oscilación y el modo de oscilación horizontal de {climate_entity} (acciones climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) y después elimina esta entidad."
     },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} está obsoleta",
+      "description": "{entity_id} está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}. {climate_entity} ahora cubre Home Leave: llama a climate.set_preset_mode con away mientras la unidad enfría o calienta, o a climate.set_temperature con el hvac_mode y una temperatura de Home Leave (por debajo de 18 °C en calor, 31 °C en frío). Después elimina esta entidad."
+    },
     "deprecated_target_temperature_sensor": {
       "title": "{entity_id} está obsoleta",
       "description": "{entity_id} repite la temperatura objetivo de {climate_entity}. Está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}. Usa en su lugar el atributo de temperatura objetivo de {climate_entity} y después elimina esta entidad."

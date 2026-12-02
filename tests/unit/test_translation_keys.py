@@ -226,6 +226,7 @@ def test_a_translated_action_option_list_matches_the_selector():
 _DEPRECATION_ISSUES = (
     "deprecated_action",
     "deprecated_select",
+    "deprecated_home_leave_select",
     "deprecated_target_temperature_sensor",
     "deprecated_identifier_sensor",
 )
