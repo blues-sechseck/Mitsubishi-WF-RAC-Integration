@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "左右ルーバーを設定",
-      "description": "非推奨です。代わりに climate.set_swing_horizontal_mode を使ってください。2027.7 以降に削除されます。左右（水平）のルーバー位置を設定します。",
+      "description": "非推奨です。代わりに climate.set_swing_horizontal_mode を使ってください。2027.3 以降に削除されます。左右（水平）のルーバー位置を設定します。",
       "fields": {
         "swing_mode": {
           "name": "左右ルーバー",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "上下ルーバーを設定",
-      "description": "非推奨です。代わりに climate.set_swing_mode を使ってください。2027.7 以降に削除されます。上下（垂直）のルーバー位置を設定します。",
+      "description": "非推奨です。代わりに climate.set_swing_mode を使ってください。2027.3 以降に削除されます。上下（垂直）のルーバー位置を設定します。",
       "fields": {
         "swing_mode": {
           "name": "上下ルーバー",

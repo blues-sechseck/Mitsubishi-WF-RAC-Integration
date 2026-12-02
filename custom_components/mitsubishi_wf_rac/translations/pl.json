@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Ustaw poziomy tryb ruchu lameli",
-      "description": "Przestarzała, użyj zamiast niej climate.set_swing_horizontal_mode. Zostanie usunięta nie wcześniej niż w 2027.7. Ustawia poziomy (lewo/prawo) tryb ruchu lameli.",
+      "description": "Przestarzała, użyj zamiast niej climate.set_swing_horizontal_mode. Zostanie usunięta nie wcześniej niż w 2027.3. Ustawia poziomy (lewo/prawo) tryb ruchu lameli.",
       "fields": {
         "swing_mode": {
           "name": "Poziomy tryb ruchu lameli",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Ustaw pionowy tryb ruchu lameli",
-      "description": "Przestarzała, użyj zamiast niej climate.set_swing_mode. Zostanie usunięta nie wcześniej niż w 2027.7. Ustawia pionowy (góra/dół) tryb ruchu lameli.",
+      "description": "Przestarzała, użyj zamiast niej climate.set_swing_mode. Zostanie usunięta nie wcześniej niż w 2027.3. Ustawia pionowy (góra/dół) tryb ruchu lameli.",
       "fields": {
         "swing_mode": {
           "name": "Pionowy tryb ruchu lameli",

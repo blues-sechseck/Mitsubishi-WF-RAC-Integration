@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Définir le mode de balayage horizontal",
-      "description": "Obsolète, utilisez climate.set_swing_horizontal_mode à la place. Supprimée au plus tôt en 2027.7. Définit le mode de balayage horizontal (gauche/droite).",
+      "description": "Obsolète, utilisez climate.set_swing_horizontal_mode à la place. Supprimée au plus tôt en 2027.3. Définit le mode de balayage horizontal (gauche/droite).",
       "fields": {
         "swing_mode": {
           "name": "Mode de balayage horizontal",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Définir le mode de balayage vertical",
-      "description": "Obsolète, utilisez climate.set_swing_mode à la place. Supprimée au plus tôt en 2027.7. Définit le mode de balayage vertical (haut/bas).",
+      "description": "Obsolète, utilisez climate.set_swing_mode à la place. Supprimée au plus tôt en 2027.3. Définit le mode de balayage vertical (haut/bas).",
       "fields": {
         "swing_mode": {
           "name": "Mode de balayage vertical",

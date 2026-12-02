@@ -474,7 +474,7 @@ While an override is in effect, the climate entity's `current_temperature` shows
 
 # Deprecated
 
-Everything below keeps working for now and is removed no earlier than 2027.7. Using a deprecated
+Everything below keeps working for now and is removed no earlier than 2027.3. Using a deprecated
 action raises a repair in Home Assistant. A deprecated entity that an automation or script refers
 to raises one too, listing what uses it; one that is only on a dashboard does not, so check your
 dashboards as well.

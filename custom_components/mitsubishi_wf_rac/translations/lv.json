@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Iestatīt horizontālās šūpošanās režīmu",
-      "description": "Novecojis, tā vietā izmantojiet climate.set_swing_horizontal_mode. Tiks noņemts ne agrāk kā 2027.7. Iestata horizontālās (pa kreisi/pa labi) šūpošanās režīmu.",
+      "description": "Novecojis, tā vietā izmantojiet climate.set_swing_horizontal_mode. Tiks noņemts ne agrāk kā 2027.3. Iestata horizontālās (pa kreisi/pa labi) šūpošanās režīmu.",
       "fields": {
         "swing_mode": {
           "name": "Horizontālās šūpošanās režīms",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Iestatīt vertikālās šūpošanās režīmu",
-      "description": "Novecojis, tā vietā izmantojiet climate.set_swing_mode. Tiks noņemts ne agrāk kā 2027.7. Iestata vertikālās (augšā/lejā) šūpošanās režīmu.",
+      "description": "Novecojis, tā vietā izmantojiet climate.set_swing_mode. Tiks noņemts ne agrāk kā 2027.3. Iestata vertikālās (augšā/lejā) šūpošanās režīmu.",
       "fields": {
         "swing_mode": {
           "name": "Vertikālās šūpošanās režīms",

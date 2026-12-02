@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Horizontale Schwingrichtung setzen",
-      "description": "Veraltet, stattdessen climate.set_swing_horizontal_mode verwenden. Wird frühestens in 2027.7 entfernt. Setzt die horizontale (links/rechts) Schwingrichtung.",
+      "description": "Veraltet, stattdessen climate.set_swing_horizontal_mode verwenden. Wird frühestens in 2027.3 entfernt. Setzt die horizontale (links/rechts) Schwingrichtung.",
       "fields": {
         "swing_mode": {
           "name": "Horizontale Schwingrichtung",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Vertikale Schwingrichtung setzen",
-      "description": "Veraltet, stattdessen climate.set_swing_mode verwenden. Wird frühestens in 2027.7 entfernt. Setzt die vertikale (oben/unten) Schwingrichtung.",
+      "description": "Veraltet, stattdessen climate.set_swing_mode verwenden. Wird frühestens in 2027.3 entfernt. Setzt die vertikale (oben/unten) Schwingrichtung.",
       "fields": {
         "swing_mode": {
           "name": "Vertikale Schwingrichtung",

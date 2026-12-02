@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "设置左右风向",
-      "description": "已弃用，请改用 climate.set_swing_horizontal_mode。最早在 2027.7 移除。设置左右（水平）风向。",
+      "description": "已弃用，请改用 climate.set_swing_horizontal_mode。最早在 2027.3 移除。设置左右（水平）风向。",
       "fields": {
         "swing_mode": {
           "name": "左右风向",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "设置上下风向",
-      "description": "已弃用，请改用 climate.set_swing_mode。最早在 2027.7 移除。设置上下（垂直）风向。",
+      "description": "已弃用，请改用 climate.set_swing_mode。最早在 2027.3 移除。设置上下（垂直）风向。",
       "fields": {
         "swing_mode": {
           "name": "上下风向",
