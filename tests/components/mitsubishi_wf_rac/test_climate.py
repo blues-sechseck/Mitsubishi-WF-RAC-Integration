@@ -552,6 +552,7 @@ async def test_every_operation_mode_maps_to_an_hvac_mode(
     assert hass.states.get(ENTITY_ID).state == expected
 
 
+@pytest.mark.parametrize("aircon_fields", [model(2)])
 @pytest.mark.usefixtures("init_integration")
 async def test_temperature_below_the_units_range_is_refused(
     hass: HomeAssistant,
@@ -563,6 +564,50 @@ async def test_temperature_below_the_units_range_is_refused(
             SERVICE_SET_TEMPERATURE,
             {ATTR_TEMPERATURE: 17.0, ATTR_HVAC_MODE: HVACMode.HEAT},
         )
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_a_home_leave_unit_takes_the_home_leave_heating_setpoint_directly(
+    hass: HomeAssistant, mock_repository: MagicMock
+) -> None:
+    """Below 18 the unit reports Home Leave itself; only the setpoint is sent."""
+    await _call(
+        hass,
+        SERVICE_SET_TEMPERATURE,
+        {ATTR_TEMPERATURE: 17.0, ATTR_HVAC_MODE: HVACMode.HEAT},
+    )
+
+    assert _sent(mock_repository) == {
+        AirconCommands.PresetTemp: 17.0,
+        AirconCommands.OperationMode: OperationMode.HEAT,
+        AirconCommands.Operation: True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("aircon_fields", "accepted"),
+    [
+        pytest.param(model(1), True, id="home_leave"),
+        pytest.param(model(2), False, id="no_home_leave"),
+    ],
+)
+@pytest.mark.usefixtures("init_integration")
+async def test_the_home_leave_cooling_setpoint_is_a_plain_setpoint(
+    hass: HomeAssistant, mock_repository: MagicMock, accepted: bool
+) -> None:
+    """31 in cooling is taken where the unit has Home Leave, refused elsewhere."""
+    call = _call(
+        hass,
+        SERVICE_SET_TEMPERATURE,
+        {ATTR_TEMPERATURE: 31.0, ATTR_HVAC_MODE: HVACMode.COOL},
+    )
+    if accepted:
+        await call
+        assert _sent(mock_repository)[AirconCommands.PresetTemp] == 31.0
+    else:
+        with pytest.raises(ServiceValidationError):
+            await call
+        mock_repository.async_send_command.assert_not_awaited()
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -717,7 +762,7 @@ async def test_a_combined_call_is_measured_against_the_mode_it_switches_to(
 @pytest.mark.parametrize(
     ("aircon_fields", "temperature"),
     [
-        pytest.param(model(1), 17.0, id="below_the_heating_floor"),
+        pytest.param(model(2), 17.0, id="below_the_heating_floor"),
         pytest.param(model(3), 9.0, id="below_the_wide_heating_floor"),
         pytest.param(model(3), 32.0, id="above_the_heating_ceiling"),
     ],
@@ -810,11 +855,15 @@ async def test_a_setpoint_sent_in_fan_only_is_held_to_every_modes_range(
 
     assert _sent(mock_repository)[AirconCommands.PresetTemp] == 16.0
 
-    # The away setpoint belongs to the preset, not to a mode.
+    # A unit with Home Leave takes its heating setpoint down to 10 as well.
+    await _call(hass, SERVICE_SET_TEMPERATURE, {ATTR_TEMPERATURE: HOME_LEAVE_TEMP_HEAT})
+    assert _sent(mock_repository)[AirconCommands.PresetTemp] == HOME_LEAVE_TEMP_HEAT
+
+    # Below it nothing is held for any mode.
     mock_repository.async_send_command.reset_mock()
     with pytest.raises(ServiceValidationError):
         await _call(
-            hass, SERVICE_SET_TEMPERATURE, {ATTR_TEMPERATURE: HOME_LEAVE_TEMP_HEAT}
+            hass, SERVICE_SET_TEMPERATURE, {ATTR_TEMPERATURE: HOME_LEAVE_TEMP_HEAT - 1}
         )
 
     mock_repository.async_send_command.assert_not_awaited()

@@ -159,6 +159,9 @@ OVERSHOOT_MAX = 5.0
 # 33.0°C, but the official app's away-cool mode applies 31.0°C, so the
 # applied value is hardcoded.
 HOME_LEAVE_SETPOINT_CEILING = 18.0
+# Top of the normal range: in cooling the unit reports Home Leave from 31 on,
+# so a restored normal setpoint has to stay at or under this.
+NORMAL_RANGE_CEILING = 30.0
 HOME_LEAVE_TEMP_HEAT = 10.0
 HOME_LEAVE_TEMP_COOL = 31.0
 NORMAL_TEMP = 21.0
