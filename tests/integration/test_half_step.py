@@ -36,7 +36,6 @@ async def device(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
     )
     dev._api = AsyncMock()
     dev.async_queue_command = AsyncMock()
