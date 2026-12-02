@@ -90,6 +90,26 @@
     "external_temperature_unsupported": {
       "title": "{device_name} does not accept a room temperature",
       "description": "This unit reports no room temperature and ignores one sent to it, so the indoor temperature source set in this integration's options has no effect, and nothing is sent for it. You can remove the source in the options; this message goes away once the integration has reloaded."
+    },
+    "deprecated_action": {
+      "title": "The action {action} is deprecated",
+      "description": "{action} is deprecated and will be removed no earlier than {removal_version}. Use {replacement} instead, and update the automations and scripts that call {action}."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} is deprecated",
+      "description": "{entity_id} repeats the fan speed and swing settings of {climate_entity}. It is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}. Use the fan mode, swing mode and horizontal swing mode of {climate_entity} instead (actions climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), then delete this entity."
+    },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} is deprecated",
+      "description": "{entity_id} is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}. {climate_entity} now covers Home Leave: call climate.set_preset_mode with away while it is cooling or heating, or climate.set_temperature with the hvac_mode and a Home Leave temperature (below 18 °C in heat, 31 °C in cool). Then delete this entity."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} is deprecated",
+      "description": "{entity_id} repeats the target temperature of {climate_entity}. It is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}. Use the target temperature attribute of {climate_entity} instead, then delete this entity."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} is deprecated",
+      "description": "{entity_id} is deprecated and will be removed no earlier than {removal_version}; new installations no longer create it. It is used by: {used_by}. The airco ID is the unit's MAC address, which Home Assistant also stores as the device's network connection. The IP address is shown, and can be changed, under Reconfigure on the integration entry. The operator ID and device ID are internal identifiers with no replacement. Remove the entity from those automations and scripts, then delete it."
     }
   },
   "options": {
@@ -491,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Set horizontal swing mode",
-      "description": "Sets the horizontal (left/right) swing mode.",
+      "description": "Deprecated, use climate.set_swing_horizontal_mode instead. Removed no earlier than 2027.7. Sets the horizontal (left/right) swing mode.",
       "fields": {
         "swing_mode": {
           "name": "Horizontal swing mode",
@@ -501,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Set vertical swing mode",
-      "description": "Sets the vertical (up/down) swing mode.",
+      "description": "Deprecated, use climate.set_swing_mode instead. Removed no earlier than 2027.7. Sets the vertical (up/down) swing mode.",
       "fields": {
         "swing_mode": {
           "name": "Vertical swing mode",

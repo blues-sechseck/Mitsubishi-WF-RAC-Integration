@@ -90,6 +90,26 @@
     "external_temperature_unsupported": {
       "title": "{device_name} nie przyjmuje temperatury pomieszczenia",
       "description": "To urządzenie nie podaje temperatury pomieszczenia i ignoruje przesłaną mu wartość, więc źródło temperatury wewnętrznej ustawione w opcjach tej integracji nie ma żadnego skutku i nic nie jest do niego wysyłane. Możesz usunąć źródło w opcjach; ten komunikat zniknie po przeładowaniu integracji."
+    },
+    "deprecated_action": {
+      "title": "Akcja {action} jest przestarzała",
+      "description": "{action} jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}. Użyj zamiast niej {replacement} i zaktualizuj automatyzacje oraz skrypty, które wywołują {action}."
+    },
+    "deprecated_select": {
+      "title": "Encja {entity_id} jest przestarzała",
+      "description": "{entity_id} powtarza prędkość wentylatora i ustawienia nawiewu z {climate_entity}. Jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. Użyj zamiast niej trybu wentylatora, trybu nawiewu i poziomego trybu nawiewu z {climate_entity} (akcje climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), a następnie usuń tę encję."
+    },
+    "deprecated_home_leave_select": {
+      "title": "Encja {entity_id} jest przestarzała",
+      "description": "Encja {entity_id} jest przestarzała i zostanie usunięta najwcześniej w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. {climate_entity} obsługuje teraz Home Leave sam: wywołaj climate.set_preset_mode z away, gdy urządzenie chłodzi lub grzeje, albo climate.set_temperature z hvac_mode i temperaturą Home Leave (poniżej 18 °C przy grzaniu, 31 °C przy chłodzeniu). Następnie usuń tę encję."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "Encja {entity_id} jest przestarzała",
+      "description": "{entity_id} powtarza temperaturę docelową z {climate_entity}. Jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. Użyj zamiast niej atrybutu temperatury docelowej z {climate_entity}, a następnie usuń tę encję."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "Encja {entity_id} jest przestarzała",
+      "description": "{entity_id} jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. Identyfikator klimatyzatora to adres MAC urządzenia, który Home Assistant zapisuje też jako połączenie sieciowe urządzenia. Adres IP jest widoczny i można go zmienić w opcji Skonfiguruj ponownie przy wpisie integracji. Identyfikator operatora i identyfikator urządzenia to identyfikatory wewnętrzne bez zamiennika. Usuń encję z tych automatyzacji i skryptów, a następnie skasuj ją."
     }
   },
   "options": {
@@ -491,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Ustaw poziomy tryb ruchu lameli",
-      "description": "Ustawia poziomy (lewo/prawo) tryb ruchu lameli.",
+      "description": "Przestarzała, użyj zamiast niej climate.set_swing_horizontal_mode. Zostanie usunięta nie wcześniej niż w 2027.7. Ustawia poziomy (lewo/prawo) tryb ruchu lameli.",
       "fields": {
         "swing_mode": {
           "name": "Poziomy tryb ruchu lameli",
@@ -501,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Ustaw pionowy tryb ruchu lameli",
-      "description": "Ustawia pionowy (góra/dół) tryb ruchu lameli.",
+      "description": "Przestarzała, użyj zamiast niej climate.set_swing_mode. Zostanie usunięta nie wcześniej niż w 2027.7. Ustawia pionowy (góra/dół) tryb ruchu lameli.",
       "fields": {
         "swing_mode": {
           "name": "Pionowy tryb ruchu lameli",

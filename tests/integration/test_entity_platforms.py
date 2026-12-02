@@ -173,14 +173,6 @@ async def test_platform_entity_composition_and_metadata(hass, platform_device):
         )
         assert raw_sensor.device_class is None
         assert raw_sensor.native_unit_of_measurement is None
-    assert details[f"{DOMAIN}-airco-id-airco_id-sensor"] == (
-        False,
-        EntityCategory.DIAGNOSTIC,
-    )
-    assert details[f"{DOMAIN}-airco-id-operator_id-sensor"] == (
-        False,
-        EntityCategory.DIAGNOSTIC,
-    )
     assert details[f"{DOMAIN}-airco-id-account_expires-sensor"] == (
         False,
         EntityCategory.DIAGNOSTIC,
@@ -197,7 +189,18 @@ async def test_platform_entity_composition_and_metadata(hass, platform_device):
         True,
         EntityCategory.DIAGNOSTIC,
     )
-    assert details[f"{DOMAIN}-airco-id-target_temperature-sensor"] == (False, None)
+    # The deprecated entities are left out unless they are already registered.
+    assert not [
+        unique_id
+        for unique_id in details
+        if any(
+            kind in unique_id
+            for kind in ("target_temperature", "airco_id", "operator_id", "device_id")
+        )
+        or unique_id.endswith(
+            ("-host-sensor", "-fan-speed", "-swing-direction", "-home-leave-mode")
+        )
+    ]
 
 
 async def test_defrost_statistics_sensors_are_diagnostic_and_off_by_default(
@@ -267,16 +270,10 @@ async def test_platform_option_and_capability_gates(hass, platform_device):
     platform_device.airco.Capabilities = replace(
         platform_device.airco.Capabilities, vacant_property=False, home_leave_mode=False
     )
-    platform_device._swing_selects_enabled_default = False
     assert await _entities(binary_sensor.async_setup_entry, hass, entry)
     assert await _entities(button.async_setup_entry, hass, entry) == []
     assert await _entities(number.async_setup_entry, hass, entry) == []
-    swing_entities = await _entities(select.async_setup_entry, hass, entry)
-    assert [entity.entity_registry_enabled_default for entity in swing_entities] == [
-        False,
-        False,
-        False,
-    ]
+    assert await _entities(select.async_setup_entry, hass, entry) == []
     # Silent operation is offered on every unit and decided by its answer,
     # not by a capability flag - but only for those who switch it on. 3D auto
     # follows the Entrust capability, like the 3d_auto swing modes.

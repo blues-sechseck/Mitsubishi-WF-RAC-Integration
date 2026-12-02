@@ -143,6 +143,26 @@
     "external_temperature_unsupported": {
       "title": "{device_name} accepteert geen kamertemperatuur",
       "description": "Dit toestel meldt geen kamertemperatuur en negeert een temperatuur die het wordt toegestuurd. De in de opties van deze integratie ingestelde binnentemperatuurbron heeft daarom geen effect en er wordt niets voor verstuurd. U kunt de bron in de opties verwijderen; deze melding verdwijnt zodra de integratie opnieuw is geladen."
+    },
+    "deprecated_action": {
+      "title": "De actie {action} is verouderd",
+      "description": "{action} is verouderd en wordt op zijn vroegst in {removal_version} verwijderd. Gebruik in plaats daarvan {replacement} en pas de automatiseringen en scripts aan die {action} aanroepen."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} is verouderd",
+      "description": "{entity_id} herhaalt de ventilatorsnelheid en de zwenkinstellingen van {climate_entity}. De entiteit is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken haar niet meer aan. Ze wordt gebruikt door: {used_by}. Gebruik in plaats daarvan de ventilatormodus, zwenkmodus en horizontale zwenkmodus van {climate_entity} (acties climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) en verwijder daarna deze entiteit."
+    },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} is verouderd",
+      "description": "{entity_id} is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken hem niet meer aan. Hij wordt gebruikt door: {used_by}. {climate_entity} dekt Home Leave nu zelf af: roep climate.set_preset_mode aan met away zolang het toestel koelt of verwarmt, of climate.set_temperature met de hvac_mode en een Home Leave-temperatuur (onder 18 °C bij verwarmen, 31 °C bij koelen). Verwijder daarna deze entiteit."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} is verouderd",
+      "description": "{entity_id} herhaalt de doeltemperatuur van {climate_entity}. De entiteit is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken haar niet meer aan. Ze wordt gebruikt door: {used_by}. Gebruik in plaats daarvan het doeltemperatuurattribuut van {climate_entity} en verwijder daarna deze entiteit."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} is verouderd",
+      "description": "{entity_id} is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken haar niet meer aan. Ze wordt gebruikt door: {used_by}. De airco-ID is het MAC-adres van het apparaat, dat Home Assistant ook opslaat als netwerkverbinding van het apparaat. Het IP-adres wordt getoond en kan worden gewijzigd onder Opnieuw configureren bij de integratie-invoer. Operator-ID en apparaat-ID zijn interne identificaties zonder vervanger. Haal de entiteit uit deze automatiseringen en scripts en verwijder haar daarna."
     }
   },
   "options": {
@@ -491,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Horizontale zwenkstand instellen",
-      "description": "Stelt de horizontale (links/rechts) zwenkstand in.",
+      "description": "Verouderd, gebruik in plaats daarvan climate.set_swing_horizontal_mode. Wordt op zijn vroegst in 2027.7 verwijderd. Stelt de horizontale (links/rechts) zwenkstand in.",
       "fields": {
         "swing_mode": {
           "name": "Horizontale zwenkstand",
@@ -501,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Verticale zwenkstand instellen",
-      "description": "Stelt de verticale (omhoog/omlaag) zwenkstand in.",
+      "description": "Verouderd, gebruik in plaats daarvan climate.set_swing_mode. Wordt op zijn vroegst in 2027.7 verwijderd. Stelt de verticale (omhoog/omlaag) zwenkstand in.",
       "fields": {
         "swing_mode": {
           "name": "Verticale zwenkstand",

@@ -18,6 +18,7 @@ import voluptuous as vol
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_platform_entity_service
 
 from .const import (
@@ -28,9 +29,8 @@ from .const import (
     SERVICE_SET_HOME_LEAVE_MODE,
     SERVICE_SET_HORIZONTAL_SWING_MODE,
     SERVICE_SET_VERTICAL_SWING_MODE,
-    SUPPORT_SWING_HORIZONTAL_MODES,
-    SUPPORT_SWING_MODES,
 )
+from .deprecations import async_report_deprecated_action
 
 # Home Leave thresholds go out as int(value * 2) in a single byte, masked
 # rather than refused, so anything outside this comes back as a different
@@ -41,12 +41,30 @@ _home_leave_temperature = vol.All(vol.Coerce(float), vol.Range(min=0, max=127.5)
 async def _async_set_horizontal_swing_mode(
     entity: ClimateEntity, call: ServiceCall
 ) -> None:
-    """Hand the action's swing_mode field to the climate method.
+    """Deprecated: hand the action's swing_mode field to the climate service.
 
     The field keeps the name both swing actions share, so existing automations
-    stay valid; the method takes it as swing_horizontal_mode.
+    stay valid; the climate method takes it as swing_horizontal_mode. Going
+    through the climate entity's own service handler checks the mode against
+    the modes this unit offers and raises a translated validation error for
+    any other.
     """
-    await entity.async_set_swing_horizontal_mode(call.data["swing_mode"])
+    async_report_deprecated_action(
+        entity.hass,
+        SERVICE_SET_HORIZONTAL_SWING_MODE,
+        "climate.set_swing_horizontal_mode",
+    )
+    await entity.async_handle_set_swing_horizontal_mode_service(call.data["swing_mode"])
+
+
+async def _async_set_vertical_swing_mode(
+    entity: ClimateEntity, call: ServiceCall
+) -> None:
+    """Deprecated: hand the action's swing_mode field to the climate service."""
+    async_report_deprecated_action(
+        entity.hass, SERVICE_SET_VERTICAL_SWING_MODE, "climate.set_swing_mode"
+    )
+    await entity.async_handle_set_swing_mode_service(call.data["swing_mode"])
 
 
 @callback
@@ -57,16 +75,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
     # is a cycle, by the time async_setup runs it is not.
     from .sensor import async_set_energy_total  # noqa: PLC0415
 
-    # HACS only: climate.set_swing_mode and climate.set_swing_horizontal_mode
-    # already do this, and binding func= directly skips the base class's own
-    # mode validation - hence vol.In here, which it would otherwise do.
+    # Deprecated: climate.set_swing_mode and climate.set_swing_horizontal_mode
+    # do this. The mode is checked by the climate entity against what the unit
+    # offers, so the schema only asks for a string - a vol.In here would fail
+    # as a schema error instead of the translated one.
     async_register_platform_entity_service(
         hass,
         DOMAIN,
         SERVICE_SET_HORIZONTAL_SWING_MODE,
         entity_domain=Platform.CLIMATE,
         func=_async_set_horizontal_swing_mode,
-        schema={vol.Required("swing_mode"): vol.In(SUPPORT_SWING_HORIZONTAL_MODES)},  # type: ignore[dict-item]
+        schema={vol.Required("swing_mode"): cv.string},  # type: ignore[dict-item]
     )
 
     async_register_platform_entity_service(
@@ -74,8 +93,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_SET_VERTICAL_SWING_MODE,
         entity_domain=Platform.CLIMATE,
-        func="async_set_swing_mode",
-        schema={vol.Required("swing_mode"): vol.In(SUPPORT_SWING_MODES)},  # type: ignore[dict-item]
+        func=_async_set_vertical_swing_mode,
+        schema={vol.Required("swing_mode"): cv.string},  # type: ignore[dict-item]
     )
 
     # HomeLeaveMode (Tag 248, capability index 7) - deliberately actions, not
