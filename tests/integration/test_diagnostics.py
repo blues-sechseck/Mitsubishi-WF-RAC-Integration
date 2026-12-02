@@ -98,6 +98,7 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
         "led_status": 1,
         "auto_heating": 0,
         "port": 51443,
+        "half_step_active": False,
     }
     assert diagnostics["config_entry"]["version"] == 5
     assert diagnostics["service_data_breaker"] == {
