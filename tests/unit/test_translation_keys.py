@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 
 import custom_components.mitsubishi_wf_rac as component
+from custom_components.mitsubishi_wf_rac.const import DEPRECATION_REMOVAL_VERSION
 from scripts.build_translations import build
 
 COMPONENT = Path(component.__file__).parent
@@ -220,3 +221,29 @@ def test_a_translated_action_option_list_matches_the_selector():
         for key, group in body.get("selector", {}).items():
             expected = set(english[key]["options"])
             assert set(group.get("options", {})) == expected, f"{path.stem}: {key}"
+
+
+_DEPRECATION_ISSUES = (
+    "deprecated_action",
+    "deprecated_select",
+    "deprecated_target_temperature_sensor",
+    "deprecated_identifier_sensor",
+)
+
+
+def test_deprecation_texts_name_the_removal_version_and_exist_in_every_language():
+    """The actions' descriptions repeat the version, so they are held to the constant."""
+    languages = sorted((COMPONENT / "translations").glob("*.json"))
+    assert languages
+    for path in (COMPONENT / "strings.json", *languages):
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        for issue in _DEPRECATION_ISSUES:
+            assert texts["issues"][issue]["title"], (path.name, issue)
+            assert "{removal_version}" in texts["issues"][issue]["description"], (
+                path.name,
+                issue,
+            )
+        for action in ("set_horizontal_swing_mode", "set_vertical_swing_mode"):
+            assert (
+                DEPRECATION_REMOVAL_VERSION in texts["services"][action]["description"]
+            )

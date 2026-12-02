@@ -39,7 +39,6 @@ async def device(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
     )
     api = Repository(MagicMock(), "127.0.0.1", 51443, "operator-id", "device-id")
     api.get_aircon_stats = AsyncMock()

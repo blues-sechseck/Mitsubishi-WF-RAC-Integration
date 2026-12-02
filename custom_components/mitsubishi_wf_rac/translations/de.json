@@ -143,6 +143,22 @@
     "external_temperature_unsupported": {
       "title": "{device_name} nimmt keine Raumtemperatur an",
       "description": "Dieses Gerät meldet keine Raumtemperatur und ignoriert eine, die ihm geschickt wird. Die in den Optionen dieser Integration eingestellte Raumtemperaturquelle bleibt deshalb wirkungslos, und es wird nichts dafür gesendet. Sie können die Quelle in den Optionen entfernen; diese Meldung verschwindet, sobald die Integration neu geladen wurde."
+    },
+    "deprecated_action": {
+      "title": "Die Aktion {action} ist veraltet",
+      "description": "{action} ist veraltet und wird frühestens in {removal_version} entfernt. Verwende stattdessen {replacement} und passe die Automationen und Skripte an, die {action} aufrufen."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} ist veraltet",
+      "description": "{entity_id} wiederholt Lüfterstufe und Lamellenstellung von {climate_entity}. Die Entität ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen sie nicht mehr an. Sie wird verwendet von: {used_by}. Verwende stattdessen Lüftermodus, Schwingmodus und horizontalen Schwingmodus von {climate_entity} (Aktionen climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) und lösche dann diese Entität."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} ist veraltet",
+      "description": "{entity_id} wiederholt die Zieltemperatur von {climate_entity}. Die Entität ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen sie nicht mehr an. Sie wird verwendet von: {used_by}. Verwende stattdessen das Attribut für die Zieltemperatur von {climate_entity} und lösche dann diese Entität."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} ist veraltet",
+      "description": "{entity_id} ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen sie nicht mehr an. Sie wird verwendet von: {used_by}. Die Airco-ID ist die MAC-Adresse des Geräts, die Home Assistant auch als Netzwerkverbindung des Geräts speichert. Die IP-Adresse wird unter „Neu konfigurieren“ am Integrationseintrag angezeigt und kann dort geändert werden. Operator-ID und Geräte-ID sind interne Kennungen ohne Ersatz. Entferne die Entität aus diesen Automationen und Skripten und lösche sie dann."
     }
   },
   "options": {
@@ -491,7 +507,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Horizontale Schwingrichtung setzen",
-      "description": "Setzt die horizontale (links/rechts) Schwingrichtung.",
+      "description": "Veraltet, stattdessen climate.set_swing_horizontal_mode verwenden. Wird frühestens in 2027.7 entfernt. Setzt die horizontale (links/rechts) Schwingrichtung.",
       "fields": {
         "swing_mode": {
           "name": "Horizontale Schwingrichtung",
@@ -501,7 +517,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Vertikale Schwingrichtung setzen",
-      "description": "Setzt die vertikale (oben/unten) Schwingrichtung.",
+      "description": "Veraltet, stattdessen climate.set_swing_mode verwenden. Wird frühestens in 2027.7 entfernt. Setzt die vertikale (oben/unten) Schwingrichtung.",
       "fields": {
         "swing_mode": {
           "name": "Vertikale Schwingrichtung",

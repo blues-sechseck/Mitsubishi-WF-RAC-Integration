@@ -28,7 +28,6 @@ from .const import (
     CONF_AVAILABILITY_RETRY_LIMIT,
     CONF_CARRY_POWER_STATE,
     CONF_CONNECTION_METHOD,
-    CONF_CREATE_SWING_MODE_SELECT,
     CONF_FIRMWARE_UPDATE_CHECK,
     CONF_OPERATOR_ID,
     CONF_OVERSHOOT_COOL,
@@ -44,6 +43,10 @@ from .const import (
 )
 from .coordinator import AVAILABILITY_FAILURE_LIMIT_MIN, Device
 from .defrost_trace import async_remove_stored_trace
+from .deprecations import (
+    async_delete_deprecated_entity_issues,
+    async_schedule_deprecated_entity_issues,
+)
 from .foreign_writers import (
     report_status_request_unsupported,
     request_stops_unit_issue_id,
@@ -341,6 +344,12 @@ async def async_setup_entry(
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    entry.async_on_unload(
+        async_schedule_deprecated_entity_issues(
+            hass, entry.entry_id, _device.airco_id_lower
+        )
+    )
+
     if not _device.service_data_enabled:
         ir.async_delete_issue(
             hass, DOMAIN, service_data_refused_issue_id(entry.entry_id)
@@ -389,9 +398,6 @@ async def create_device_from_entry(entry: ConfigEntry, hass: HomeAssistant) -> D
     operator_id: str = entry.data[CONF_OPERATOR_ID]
     port: int = entry.data[CONF_PORT]
     airco_id: str = entry.data[CONF_AIRCO_ID]
-    swing_selects_enabled_default: bool = entry.data.get(
-        CONF_CREATE_SWING_MODE_SELECT, True
-    )
     # Off unless the user explicitly opted in via the options flow - this is
     # the only outbound internet call in the integration (see
     # coordinator.py's _maybe_check_firmware_update()).
@@ -423,7 +429,6 @@ async def create_device_from_entry(entry: ConfigEntry, hass: HomeAssistant) -> D
         device_id,
         operator_id,
         airco_id,
-        swing_selects_enabled_default,
         availability_failure_limit=availability_failure_limit,
         firmware_update_check_enabled=firmware_update_check_enabled,
         connection_method=connection_method,
@@ -496,6 +501,8 @@ async def async_remove_entry(
     ir.async_delete_issue(
         hass, DOMAIN, external_temperature_unsupported_issue_id(entry.entry_id)
     )
+
+    async_delete_deprecated_entity_issues(hass, airco_id.lower())
 
     if temp_device is None:
         _LOGGER.debug(

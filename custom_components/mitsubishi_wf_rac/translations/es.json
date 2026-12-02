@@ -90,6 +90,22 @@
     "external_temperature_unsupported": {
       "title": "{device_name} no acepta una temperatura ambiente",
       "description": "Esta unidad no informa de ninguna temperatura ambiente e ignora la que se le envía, por lo que la fuente de temperatura interior definida en las opciones de esta integración no tiene efecto y no se envía nada para ella. Puedes quitar la fuente en las opciones; este mensaje desaparece cuando se recargue la integración."
+    },
+    "deprecated_action": {
+      "title": "La acción {action} está obsoleta",
+      "description": "{action} está obsoleta y se eliminará como pronto en {removal_version}. Usa {replacement} en su lugar y actualiza las automatizaciones y scripts que llaman a {action}."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} está obsoleta",
+      "description": "{entity_id} repite la velocidad del ventilador y la oscilación de {climate_entity}. Está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}. Usa en su lugar el modo de ventilador, el modo de oscilación y el modo de oscilación horizontal de {climate_entity} (acciones climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) y después elimina esta entidad."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} está obsoleta",
+      "description": "{entity_id} repite la temperatura objetivo de {climate_entity}. Está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}. Usa en su lugar el atributo de temperatura objetivo de {climate_entity} y después elimina esta entidad."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} está obsoleta",
+      "description": "{entity_id} está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}. El ID del aire acondicionado es la dirección MAC de la unidad, que Home Assistant también guarda como conexión de red del dispositivo. La dirección IP se muestra, y se puede cambiar, en Reconfigurar en la entrada de la integración. El ID de operador y el ID de dispositivo son identificadores internos sin sustituto. Quita la entidad de esas automatizaciones y scripts y después elimínala."
     }
   },
   "options": {
@@ -491,7 +507,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Establecer oscilación horizontal",
-      "description": "Establece el modo de oscilación horizontal (izquierda/derecha).",
+      "description": "Obsoleta, usa climate.set_swing_horizontal_mode en su lugar. Se eliminará como pronto en 2027.7. Establece el modo de oscilación horizontal (izquierda/derecha).",
       "fields": {
         "swing_mode": {
           "name": "Oscilación horizontal",
@@ -501,7 +517,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Establecer oscilación vertical",
-      "description": "Establece el modo de oscilación vertical (arriba/abajo).",
+      "description": "Obsoleta, usa climate.set_swing_mode en su lugar. Se eliminará como pronto en 2027.7. Establece el modo de oscilación vertical (arriba/abajo).",
       "fields": {
         "swing_mode": {
           "name": "Oscilación vertical",

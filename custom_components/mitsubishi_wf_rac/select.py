@@ -27,6 +27,7 @@ from .const import (
     SWING_MODE_TRANSLATION,
 )
 from .coordinator import Device
+from .deprecations import deprecated_entity_wanted
 from .entity import WfRacEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ HOME_LEAVE_AIRFLOW_OPTIONS = ["auto", "1", "2", "3", "4"]
 
 
 async def async_setup_entry(
-    _hass: HomeAssistant,
+    hass: HomeAssistant,
     entry: MitsubishiWfRacConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -54,10 +55,15 @@ async def async_setup_entry(
 
     device: Device = entry.runtime_data.device
     _LOGGER.debug("Setup selects for: %s, %s", device.device_name, device.airco_id)
-    entities = [
-        HorizontalSwingSelect(device),
-        VerticalSwingSelect(device),
-        FanSpeedSelect(device),
+    # Deprecated: only for an installation that already has them enabled.
+    entities: list[SelectEntity] = [
+        entity
+        for entity in (
+            HorizontalSwingSelect(device),
+            VerticalSwingSelect(device),
+            FanSpeedSelect(device),
+        )
+        if deprecated_entity_wanted(hass, entry.entry_id, "select", entity.unique_id)
     ]
 
     # Same VacantProperty capability gate as OccupancyBinarySensor in
@@ -76,9 +82,9 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-# HACS only: the climate entity already exposes horizontal swing, vertical
-# swing and fan speed. These three are a second, flatter control surface for
-# dashboards; core takes the climate entity alone.
+# Deprecated: the climate entity already exposes horizontal swing, vertical
+# swing and fan speed. These three are a second, flatter control surface that
+# is no longer created for new installations (see deprecations.py).
 class HorizontalSwingSelect(WfRacEntity, SelectEntity):
     """Select component to set the horizontal swing direction of the airco."""
 
@@ -87,9 +93,6 @@ class HorizontalSwingSelect(WfRacEntity, SelectEntity):
     def __init__(self, device: Device) -> None:
         """Initialize the horizontal swing select."""
         super().__init__(device)
-        self._attr_entity_registry_enabled_default = (
-            device.swing_selects_enabled_default
-        )
         self._attr_options = SUPPORT_SWING_HORIZONTAL_MODES
         self._attr_unique_id = (
             f"{DOMAIN}-{self.coordinator.airco_id_lower}-horizontal-swing-direction"
@@ -137,9 +140,6 @@ class VerticalSwingSelect(WfRacEntity, SelectEntity):
     def __init__(self, device: Device) -> None:
         """Initialize the vertical swing select."""
         super().__init__(device)
-        self._attr_entity_registry_enabled_default = (
-            device.swing_selects_enabled_default
-        )
         self._attr_options = SUPPORT_SWING_MODES
         self._attr_unique_id = (
             f"{DOMAIN}-{self.coordinator.airco_id_lower}-vertical-swing-direction"
@@ -185,9 +185,6 @@ class FanSpeedSelect(WfRacEntity, SelectEntity):
     def __init__(self, device: Device) -> None:
         """Initialize the fan speed select."""
         super().__init__(device)
-        self._attr_entity_registry_enabled_default = (
-            device.swing_selects_enabled_default
-        )
         self._attr_options = SUPPORTED_FAN_MODES
         self._attr_unique_id = f"{DOMAIN}-{self.coordinator.airco_id_lower}-fan-speed"
         self._apply_state()

@@ -143,6 +143,22 @@
     "external_temperature_unsupported": {
       "title": "{device_name} nepriima patalpos temperatūros",
       "description": "Šis prietaisas nepraneša patalpos temperatūros ir ignoruoja jam siunčiamą reikšmę, todėl šios integracijos parinktyse nustatytas patalpos temperatūros šaltinis neturi jokio poveikio ir jam niekas nesiunčiama. Šaltinį galite pašalinti parinktyse; šis pranešimas išnyks, kai integracija bus įkelta iš naujo."
+    },
+    "deprecated_action": {
+      "title": "Veiksmas {action} pasenęs",
+      "description": "{action} pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}. Vietoj jo naudokite {replacement} ir atnaujinkite automatizacijas bei scenarijus, kurie kviečia {action}."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} pasenęs",
+      "description": "{entity_id} kartoja {climate_entity} ventiliatoriaus greitį ir sūpavimo nustatymus. Jis pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}. Vietoj to naudokite {climate_entity} ventiliatoriaus režimą, sūpavimo režimą ir horizontalaus sūpavimo režimą (veiksmai climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), tada ištrinkite šį objektą."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} pasenęs",
+      "description": "{entity_id} kartoja {climate_entity} tikslinę temperatūrą. Jis pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}. Vietoj to naudokite {climate_entity} tikslinės temperatūros atributą, tada ištrinkite šį objektą."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} pasenęs",
+      "description": "{entity_id} pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}. Oro kondicionieriaus ID yra įrenginio MAC adresas, kurį Home Assistant taip pat saugo kaip įrenginio tinklo ryšį. IP adresas rodomas ir keičiamas integracijos įraše pasirinkus Perkonfigūruoti. Operatoriaus ID ir įrenginio ID yra vidiniai identifikatoriai be pakaitalo. Pašalinkite objektą iš šių automatizacijų ir scenarijų, tada ištrinkite jį."
     }
   },
   "options": {
@@ -491,7 +507,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Nustatyti horizontalią menčių padėtį",
-      "description": "Nustato horizontalią (kairė/dešinė) menčių padėtį.",
+      "description": "Pasenęs, vietoj jo naudokite climate.set_swing_horizontal_mode. Bus pašalintas ne anksčiau kaip 2027.7. Nustato horizontalią (kairė/dešinė) menčių padėtį.",
       "fields": {
         "swing_mode": {
           "name": "Horizontali menčių padėtis",
@@ -501,7 +517,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Nustatyti vertikalią menčių padėtį",
-      "description": "Nustato vertikalią (aukštyn/žemyn) menčių padėtį.",
+      "description": "Pasenęs, vietoj jo naudokite climate.set_swing_mode. Bus pašalintas ne anksčiau kaip 2027.7. Nustato vertikalią (aukštyn/žemyn) menčių padėtį.",
       "fields": {
         "swing_mode": {
           "name": "Vertikali menčių padėtis",

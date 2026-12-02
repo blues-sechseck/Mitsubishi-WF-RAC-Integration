@@ -193,7 +193,6 @@ async def device(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
     )
     dev._api = AsyncMock()
     yield dev
@@ -1224,7 +1223,6 @@ async def test_properties_reflect_constructor_args(device):
     assert device.port == 51443
     assert device.device_id == "device-id"
     assert device.airco_id == "airco-id"
-    assert device.swing_selects_enabled_default is True
     assert device.device_info["name"] == "Test AC"
     assert device.device_info["identifiers"] == {("mitsubishi_wf_rac", "airco-id")}
 
@@ -1244,11 +1242,11 @@ async def test_device_info_claims_the_mac_only_when_the_id_is_one(hass):
         "operator-id",
     )
 
-    not_a_mac = Device(*args, "airco-id", swing_selects_enabled_default=True)
+    not_a_mac = Device(*args, "airco-id")
     assert "connections" not in not_a_mac.device_info
     await not_a_mac.async_shutdown()
 
-    a_mac = Device(*args, "348E89C5A137", swing_selects_enabled_default=True)
+    a_mac = Device(*args, "348E89C5A137")
     assert a_mac.device_info["connections"] == {
         (dr.CONNECTION_NETWORK_MAC, "34:8e:89:c5:a1:37")
     }
@@ -1291,7 +1289,6 @@ async def test_availability_tolerates_failures_below_limit(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
     )
     dev._api = AsyncMock()
     dev._api.get_aircon_stats.return_value = _stats_response(ON_COOL_PAYLOAD)
@@ -1322,7 +1319,6 @@ async def test_availability_limit_can_be_raised_but_not_lowered(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
         availability_failure_limit=5,
     )
     assert raised._availability_failure_limit == 5
@@ -1336,7 +1332,6 @@ async def test_availability_limit_can_be_raised_but_not_lowered(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
         availability_failure_limit=1,
     )
     assert lowered._availability_failure_limit == AVAILABILITY_FAILURE_LIMIT_MIN
@@ -1364,7 +1359,6 @@ async def test_availability_recovers_and_resets_the_failure_count(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
     )
     dev._api = AsyncMock()
     dev._api.update_account_info = AsyncMock(return_value={"result": 0})
@@ -3337,7 +3331,6 @@ async def test_a_learned_status_request_mode_survives_a_restart(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
         status_request_mode=entry.data[CONF_STATUS_REQUEST_MODE],
     )
     device._api = AsyncMock()

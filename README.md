@@ -138,7 +138,7 @@ Any one of them switches the request on, so pick one that always has something t
 |---|---|---|
 | Indoor Temperature | °C | What the unit reports as the room temperature, exposed as its own sensor. Normally the same value as the climate entity's `current_temperature`; while an override is in effect the two part company, because this one keeps following the unit while the climate entity shows the temperature the unit was handed (see [Indoor temperature override](#indoor-temperature-override)). |
 | Outdoor Temperature *(shared on multi-split)* | °C | Outdoor unit temperature, corrected by the "Outdoor Temp. Sensor Offset" option if set. On multi-split systems this is an outdoor-unit-level value - reads identically on every indoor unit sharing one outdoor unit, since there's only one outdoor sensor. |
-| Target Temperature *(disabled by default)* | °C | Current setpoint, exposed as its own sensor. Off by default because the climate entity already carries the same value as its `target_temperature` attribute. |
+| Target Temperature *(deprecated, see [Deprecated](#deprecated))* | °C | Current setpoint, exposed as its own sensor. Only present on installations that already have it enabled; the climate entity carries the same value as its `temperature` attribute. |
 | Energy Usage (current run) | kWh, increasing | Energy consumption of the **current run**, as reported by the unit in **0.25 kWh steps**. The unit clears this counter to 0 every time it is switched on, and holds the last value while it is off — so a low or zero reading is normal, not a fault, and a run consuming less than 0.25 kWh reads 0 throughout. For a lifetime figure use Energy Usage Total below. Only created if the unit actually reports this value — not all models do. |
 | Energy Usage Total | kWh, increasing | Lifetime total, accumulated by the integration from the counter above and kept across restarts. This is the one to put on the Energy dashboard. Reset it with the "Reset Energy Usage Total" button on the device page, or set it to a specific value with the `mitsubishi_wf_rac.set_energy_total` action (useful when carrying a figure over from an existing meter). Resetting it does not erase the history already recorded in Home Assistant's long-term statistics. **Accuracy depends on run length:** whatever a run consumes above its last completed 0.25 kWh step is never reported by the unit and cannot be accumulated, which costs about 0.125 kWh per run on average regardless of how long the run is. A unit cycling every half hour therefore totals noticeably low; one running for hours at a time is off by little. Use an external energy meter if you need exact figures on a frequently cycling unit. **On a multi-split** every running indoor unit reports the whole outdoor unit's consumption, not its own share: adding the totals of several units counts it twice whenever more than one runs. A meter on the outdoor unit's supply is the only complete figure there. |
 | Compressor Frequency *(diagnostic, disabled by default, shared on multi-split)* | Hz | Actual compressor speed, not just on/off. Outdoor-unit-level - identical on every indoor unit sharing one outdoor unit. On older firmware (`mcu131`/`wireless010`) this reads a constant 0 even with the compressor confirmed running ([#207](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/issues/207)). |
@@ -158,10 +158,10 @@ Any one of them switches the request on, so pick one that always has something t
 | Protection Number (raw) *(diagnostic, disabled by default)* | unitless | Undecoded operation-data byte behind the protection number, useful for protocol work. No module tested here has answered this code, so it may remain `unknown`. |
 | Humidity *(disabled by default)* | % | Relative humidity at the indoor unit's return-air sensor. Whether a unit has this sensor depends on the series: in the ZS-WF series only the SRK35 and SRK50, in the ZSX and ZT-WF series every size. Units without it answer a constant 30, which shows as `unknown` until the unit has reported any other value since Home Assistant started, as does 0 (a broken sensor wire). The reading comes from the intake, so while heating it is lower than a sensor in the room. On a multi-split this also applies to a unit that is switched off while another indoor unit heats: the idle unit's coil warms up and its reading drops. |
 | Research data *(beta releases only, diagnostic, disabled by default)* | count | Operation-data codes whose meaning is not known yet, as raw bytes in the attributes (`0xAB: "10 1E FF"`, with the time each was last seen). Lets testers with other models see what their unit answers. Asked for in the slots the regular operation-data codes leave free, never in a request of its own; codes a unit refuses are dropped for that unit. Final releases remove this sensor again, and the next beta brings it back. The diagnostics download carries the same data.
-| Airco ID *(diagnostic, disabled by default)* | text | Internal ID of the airco. |
-| Operator ID *(diagnostic, disabled by default)* | text | Internal operator/account ID. |
-| Device ID *(diagnostic, disabled by default)* | text | Internal device ID. |
-| IP *(diagnostic, disabled by default)* | text | Local IP address of the WF-RAC module. |
+| Airco ID *(deprecated, see [Deprecated](#deprecated))* | text | Internal ID of the airco. |
+| Operator ID *(deprecated, see [Deprecated](#deprecated))* | text | Internal operator/account ID. |
+| Device ID *(deprecated, see [Deprecated](#deprecated))* | text | Internal device ID. |
+| IP *(deprecated, see [Deprecated](#deprecated))* | text | Local IP address of the WF-RAC module. |
 | Accounts *(diagnostic, disabled by default)* | number | Number of app accounts currently connected to the unit. |
 | Error *(diagnostic)* | error code | Raw error code reported by the unit; `00` means no error. |
 | Updated By *(diagnostic)* | text | Which account last changed the unit's settings (this integration or the Smart M-Air app). |
@@ -209,13 +209,13 @@ The number/select entities above stay `unknown` until the climate entity's "Requ
 
 ## Select
 
-These duplicate the climate entity's swing/fan attributes as standalone entities, useful for dashboards or automations that prefer a plain `select` over a `climate` attribute. Installations that declined them during setup get them as disabled entities, to be enabled from the entity list when wanted.
+These three are deprecated (see [Deprecated](#deprecated)): they duplicate the climate entity's swing and fan attributes. They are no longer created for new installations; an installation that already has them enabled keeps them until they are removed.
 
 | Entity | Values | Description |
 |---|---|---|
-| Horizontal Swing Direction | same as `swing_horizontal_mode` above | |
-| Vertical Swing Direction | same as `swing_mode` above | |
-| Fan Speed | same as `fan_mode` above | |
+| Horizontal Swing Direction *(deprecated)* | same as `swing_horizontal_mode` above | |
+| Vertical Swing Direction *(deprecated)* | same as `swing_mode` above | |
+| Fan Speed *(deprecated)* | same as `fan_mode` above | |
 
 # Data updates
 
@@ -358,8 +358,8 @@ target. All but the last target the climate entity.
 
 | Service | Fields | Description |
 |---|---|---|
-| `set_horizontal_swing_mode` | `swing_mode` | Set the horizontal (left/right) louver position. |
-| `set_vertical_swing_mode` | `swing_mode` | Set the vertical (up/down) louver position. |
+| `set_horizontal_swing_mode` *(deprecated)* | `swing_mode` | Set the horizontal (left/right) louver position. Use `climate.set_swing_horizontal_mode`. |
+| `set_vertical_swing_mode` *(deprecated)* | `swing_mode` | Set the vertical (up/down) louver position. Use `climate.set_swing_mode`. |
 | `request_home_leave_mode_status` | — | Ask the unit to report its Home Leave Mode thresholds/airflow (only on supporting models). |
 | `set_home_leave_mode` | `temp_rule_cooling`, `temp_setting_cooling`, `air_flow_cooling`, `temp_rule_heating`, `temp_setting_heating`, `air_flow_heating` | Write new Home Leave Mode thresholds/airflow (only on supporting models). |
 | `set_external_temperature` | `temperature` (optional) | Provide a room temperature to the AC, replacing the one its own indoor sensor reads. Omit `temperature` or pass `null` to revert to the internal sensor. See below. |
@@ -468,6 +468,29 @@ automation's job.
 Why here and not in Target Temp. Offset: on the units measured so far, a half-degree setpoint is rounded up to the next whole one, so that field is too coarse for a correction of less than a degree (owners of ZT and ZTL units report their models do take half degrees). The room temperature the unit is fed has 0.25 °C steps on every model, so correcting there is the finer of the two - and it leaves the setpoint matching what the official app shows.
 
 While an override is in effect, the climate entity's `current_temperature` shows the room temperature you supplied and the Indoor Temperature sensor keeps showing what the unit reports - which is the value it was handed, minus any correction. The two therefore differ by exactly the correction, and how far apart they sit is not a measurement of anything. Without a correction they agree, and so does the official app.
+
+# Deprecated
+
+Everything below keeps working for now and is removed no earlier than 2027.7. Using a deprecated
+action raises a repair in Home Assistant. A deprecated entity that an automation or script refers
+to raises one too, listing what uses it; one that is only on a dashboard does not, so check your
+dashboards as well.
+
+| Deprecated | Use instead |
+|---|---|
+| Action `mitsubishi_wf_rac.set_horizontal_swing_mode` | `climate.set_swing_horizontal_mode` |
+| Action `mitsubishi_wf_rac.set_vertical_swing_mode` | `climate.set_swing_mode` |
+| Select *Horizontal Swing Direction* | `swing_horizontal_mode` of the climate entity |
+| Select *Vertical Swing Direction* | `swing_mode` of the climate entity |
+| Select *Fan Speed* | `fan_mode` of the climate entity |
+| Sensor *Target Temperature* | `temperature` attribute of the climate entity |
+| Diagnostic sensor *Airco ID* | The unit's MAC address, also stored as the device's network connection in Home Assistant |
+| Diagnostic sensor *IP* | Shown, and changeable, under Reconfigure on the integration entry |
+| Diagnostic sensors *Operator ID*, *Device ID* | None, internal identifiers |
+
+New installations do not create the deprecated entities. On an existing installation a deprecated
+entity that is disabled is removed at the next start, and one that is enabled stays until it is
+removed.
 
 # Known limitations
 

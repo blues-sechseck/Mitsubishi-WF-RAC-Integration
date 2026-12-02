@@ -107,7 +107,6 @@ async def _device(
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
         status_request_mode=mode,
     )
     device._api = AsyncMock()

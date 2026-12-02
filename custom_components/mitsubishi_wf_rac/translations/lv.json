@@ -90,6 +90,22 @@
     "external_temperature_unsupported": {
       "title": "{device_name} nepieņem telpas temperatūru",
       "description": "Šī ierīce nesniedz telpas temperatūru un ignorē tai nosūtīto, tāpēc šīs integrācijas opcijās norādītajam iekštelpu temperatūras avotam nav nekādas ietekmes, un tā dēļ netiek sūtīts nekas. Avotu varat noņemt opcijās; šis ziņojums pazudīs pēc integrācijas pārlādēšanas."
+    },
+    "deprecated_action": {
+      "title": "Darbība {action} ir novecojusi",
+      "description": "{action} ir novecojusi un tiks noņemta ne agrāk kā {removal_version}. Tās vietā izmantojiet {replacement} un atjauniniet automatizācijas un skriptus, kas izsauc {action}."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} ir novecojusi",
+      "description": "{entity_id} atkārto {climate_entity} ventilatora ātrumu un šūpošanās iestatījumus. Tā ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}. Tās vietā izmantojiet {climate_entity} ventilatora režīmu, šūpošanās režīmu un horizontālās šūpošanās režīmu (darbības climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), pēc tam dzēsiet šo vienību."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} ir novecojusi",
+      "description": "{entity_id} atkārto {climate_entity} mērķa temperatūru. Tā ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}. Tās vietā izmantojiet {climate_entity} mērķa temperatūras atribūtu, pēc tam dzēsiet šo vienību."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} ir novecojusi",
+      "description": "{entity_id} ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}. Gaisa kondicioniera ID ir ierīces MAC adrese, ko Home Assistant saglabā arī kā ierīces tīkla savienojumu. IP adrese tiek rādīta un maināma integrācijas ierakstā sadaļā Pārkonfigurēt. Operatora ID un ierīces ID ir iekšēji identifikatori bez aizstājēja. Noņemiet vienību no šīm automatizācijām un skriptiem, pēc tam dzēsiet to."
     }
   },
   "options": {
@@ -491,7 +507,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Iestatīt horizontālās šūpošanās režīmu",
-      "description": "Iestata horizontālās (pa kreisi/pa labi) šūpošanās režīmu.",
+      "description": "Novecojis, tā vietā izmantojiet climate.set_swing_horizontal_mode. Tiks noņemts ne agrāk kā 2027.7. Iestata horizontālās (pa kreisi/pa labi) šūpošanās režīmu.",
       "fields": {
         "swing_mode": {
           "name": "Horizontālās šūpošanās režīms",
@@ -501,7 +517,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Iestatīt vertikālās šūpošanās režīmu",
-      "description": "Iestata vertikālās (augšā/lejā) šūpošanās režīmu.",
+      "description": "Novecojis, tā vietā izmantojiet climate.set_swing_mode. Tiks noņemts ne agrāk kā 2027.7. Iestata vertikālās (augšā/lejā) šūpošanās režīmu.",
       "fields": {
         "swing_mode": {
           "name": "Vertikālās šūpošanās režīms",

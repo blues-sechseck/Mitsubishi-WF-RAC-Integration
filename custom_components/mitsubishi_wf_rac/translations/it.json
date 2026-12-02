@@ -90,6 +90,22 @@
     "external_temperature_unsupported": {
       "title": "{device_name} non accetta una temperatura ambiente",
       "description": "Questa unità non riporta alcuna temperatura ambiente e ignora quella che le viene inviata, quindi la sorgente di temperatura interna impostata nelle opzioni di questa integrazione non ha effetto e per essa non viene inviato nulla. Puoi rimuovere la sorgente nelle opzioni; questo messaggio scompare dopo il ricaricamento dell'integrazione."
+    },
+    "deprecated_action": {
+      "title": "L'azione {action} è obsoleta",
+      "description": "{action} è obsoleta e verrà rimossa non prima di {removal_version}. Usa {replacement} al suo posto e aggiorna le automazioni e gli script che chiamano {action}."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} è obsoleta",
+      "description": "{entity_id} ripete la velocità della ventola e l'oscillazione di {climate_entity}. È obsoleta e verrà rimossa non prima di {removal_version}; le nuove installazioni non la creano più. È usata da: {used_by}. Usa invece la modalità ventola, la modalità oscillazione e la modalità oscillazione orizzontale di {climate_entity} (azioni climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), poi elimina questa entità."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} è obsoleta",
+      "description": "{entity_id} ripete la temperatura target di {climate_entity}. È obsoleta e verrà rimossa non prima di {removal_version}; le nuove installazioni non la creano più. È usata da: {used_by}. Usa invece l'attributo della temperatura target di {climate_entity}, poi elimina questa entità."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} è obsoleta",
+      "description": "{entity_id} è obsoleta e verrà rimossa non prima di {removal_version}; le nuove installazioni non la creano più. È usata da: {used_by}. L'ID del climatizzatore è l'indirizzo MAC dell'unità, che Home Assistant salva anche come connessione di rete del dispositivo. L'indirizzo IP è mostrato, e modificabile, in Riconfigura sulla voce dell'integrazione. L'ID operatore e l'ID dispositivo sono identificatori interni senza sostituto. Togli l'entità da queste automazioni e script, poi eliminala."
     }
   },
   "options": {
@@ -491,7 +507,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Imposta modalità oscillazione orizzontale",
-      "description": "Imposta la modalità di oscillazione orizzontale (sinistra/destra).",
+      "description": "Obsoleta, usa climate.set_swing_horizontal_mode al suo posto. Verrà rimossa non prima di 2027.7. Imposta la modalità di oscillazione orizzontale (sinistra/destra).",
       "fields": {
         "swing_mode": {
           "name": "Modalità oscillazione orizzontale",
@@ -501,7 +517,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Imposta modalità oscillazione verticale",
-      "description": "Imposta la modalità di oscillazione verticale (alto/basso).",
+      "description": "Obsoleta, usa climate.set_swing_mode al suo posto. Verrà rimossa non prima di 2027.7. Imposta la modalità di oscillazione verticale (alto/basso).",
       "fields": {
         "swing_mode": {
           "name": "Modalità oscillazione verticale",
