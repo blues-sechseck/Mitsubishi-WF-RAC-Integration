@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Yatay salınım modunu ayarla",
-      "description": "Kullanımdan kaldırıldı, bunun yerine climate.set_swing_horizontal_mode kullanın. En erken 2027.7 sürümünde kaldırılacak. Yatay (sol/sağ) salınım modunu ayarlar.",
+      "description": "Kullanımdan kaldırıldı, bunun yerine climate.set_swing_horizontal_mode kullanın. En erken 2027.3 sürümünde kaldırılacak. Yatay (sol/sağ) salınım modunu ayarlar.",
       "fields": {
         "swing_mode": {
           "name": "Yatay salınım modu",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Dikey salınım modunu ayarla",
-      "description": "Kullanımdan kaldırıldı, bunun yerine climate.set_swing_mode kullanın. En erken 2027.7 sürümünde kaldırılacak. Dikey (yukarı/aşağı) salınım modunu ayarlar.",
+      "description": "Kullanımdan kaldırıldı, bunun yerine climate.set_swing_mode kullanın. En erken 2027.3 sürümünde kaldırılacak. Dikey (yukarı/aşağı) salınım modunu ayarlar.",
       "fields": {
         "swing_mode": {
           "name": "Dikey salınım modu",

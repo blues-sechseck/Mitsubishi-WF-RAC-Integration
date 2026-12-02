@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Imposta modalità oscillazione orizzontale",
-      "description": "Obsoleta, usa climate.set_swing_horizontal_mode al suo posto. Verrà rimossa non prima di 2027.7. Imposta la modalità di oscillazione orizzontale (sinistra/destra).",
+      "description": "Obsoleta, usa climate.set_swing_horizontal_mode al suo posto. Verrà rimossa non prima di 2027.3. Imposta la modalità di oscillazione orizzontale (sinistra/destra).",
       "fields": {
         "swing_mode": {
           "name": "Modalità oscillazione orizzontale",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Imposta modalità oscillazione verticale",
-      "description": "Obsoleta, usa climate.set_swing_mode al suo posto. Verrà rimossa non prima di 2027.7. Imposta la modalità di oscillazione verticale (alto/basso).",
+      "description": "Obsoleta, usa climate.set_swing_mode al suo posto. Verrà rimossa non prima di 2027.3. Imposta la modalità di oscillazione verticale (alto/basso).",
       "fields": {
         "swing_mode": {
           "name": "Modalità oscillazione verticale",

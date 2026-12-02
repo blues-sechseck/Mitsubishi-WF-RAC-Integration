@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Nustatyti horizontalią menčių padėtį",
-      "description": "Pasenęs, vietoj jo naudokite climate.set_swing_horizontal_mode. Bus pašalintas ne anksčiau kaip 2027.7. Nustato horizontalią (kairė/dešinė) menčių padėtį.",
+      "description": "Pasenęs, vietoj jo naudokite climate.set_swing_horizontal_mode. Bus pašalintas ne anksčiau kaip 2027.3. Nustato horizontalią (kairė/dešinė) menčių padėtį.",
       "fields": {
         "swing_mode": {
           "name": "Horizontali menčių padėtis",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Nustatyti vertikalią menčių padėtį",
-      "description": "Pasenęs, vietoj jo naudokite climate.set_swing_mode. Bus pašalintas ne anksčiau kaip 2027.7. Nustato vertikalią (aukštyn/žemyn) menčių padėtį.",
+      "description": "Pasenęs, vietoj jo naudokite climate.set_swing_mode. Bus pašalintas ne anksčiau kaip 2027.3. Nustato vertikalią (aukštyn/žemyn) menčių padėtį.",
       "fields": {
         "swing_mode": {
           "name": "Vertikali menčių padėtis",

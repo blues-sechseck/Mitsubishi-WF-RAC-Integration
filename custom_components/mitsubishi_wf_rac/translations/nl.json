@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Horizontale zwenkstand instellen",
-      "description": "Verouderd, gebruik in plaats daarvan climate.set_swing_horizontal_mode. Wordt op zijn vroegst in 2027.7 verwijderd. Stelt de horizontale (links/rechts) zwenkstand in.",
+      "description": "Verouderd, gebruik in plaats daarvan climate.set_swing_horizontal_mode. Wordt op zijn vroegst in 2027.3 verwijderd. Stelt de horizontale (links/rechts) zwenkstand in.",
       "fields": {
         "swing_mode": {
           "name": "Horizontale zwenkstand",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Verticale zwenkstand instellen",
-      "description": "Verouderd, gebruik in plaats daarvan climate.set_swing_mode. Wordt op zijn vroegst in 2027.7 verwijderd. Stelt de verticale (omhoog/omlaag) zwenkstand in.",
+      "description": "Verouderd, gebruik in plaats daarvan climate.set_swing_mode. Wordt op zijn vroegst in 2027.3 verwijderd. Stelt de verticale (omhoog/omlaag) zwenkstand in.",
       "fields": {
         "swing_mode": {
           "name": "Verticale zwenkstand",

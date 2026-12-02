@@ -511,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Ställ in horisontellt svängläge",
-      "description": "Föråldrad, använd climate.set_swing_horizontal_mode i stället. Tas tidigast bort i 2027.7. Ställer in det horisontella (vänster/höger) svängläget.",
+      "description": "Föråldrad, använd climate.set_swing_horizontal_mode i stället. Tas tidigast bort i 2027.3. Ställer in det horisontella (vänster/höger) svängläget.",
       "fields": {
         "swing_mode": {
           "name": "Horisontellt svängläge",
@@ -521,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Ställ in vertikalt svängläge",
-      "description": "Föråldrad, använd climate.set_swing_mode i stället. Tas tidigast bort i 2027.7. Ställer in det vertikala (upp/ner) svängläget.",
+      "description": "Föråldrad, använd climate.set_swing_mode i stället. Tas tidigast bort i 2027.3. Ställer in det vertikala (upp/ner) svängläget.",
       "fields": {
         "swing_mode": {
           "name": "Vertikalt svängläge",
