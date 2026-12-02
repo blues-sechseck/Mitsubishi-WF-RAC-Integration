@@ -1188,6 +1188,102 @@ async def test_leaving_home_leave_never_lands_back_in_it(device, hvac_mode, rang
     assert sent[AirconCommands.PresetTemp] == HOME_LEAVE_SETPOINT_CEILING
 
 
+@pytest.mark.parametrize(
+    ("vacant", "expected"),
+    [(True, (10.0, 31.0)), (False, (16.0, 30.0))],
+)
+async def test_the_advertised_range_is_the_accepted_range(device, vacant, expected):
+    """Home Leave units advertise 10-31 and accept all of it; others keep 16-30."""
+    device.airco.Capabilities = replace(
+        device.airco.Capabilities, vacant_property=vacant, preset_temp_range_2=False
+    )
+    device.airco.Operation = True
+    device.airco.OperationMode = HVAC_TRANSLATION[HVACMode.COOL]
+    device.async_queue_command = AsyncMock()
+    entity = AircoClimate(device)
+
+    assert (entity.min_temp, entity.max_temp) == expected
+
+    for hvac_mode, edge in ((HVACMode.HEAT, expected[0]), (HVACMode.COOL, expected[1])):
+        if (hvac_mode == HVACMode.HEAT) and not vacant:
+            edge = 18.0
+        await entity.async_set_temperature(temperature=edge, hvac_mode=hvac_mode)
+        sent = device.async_queue_command.call_args.args[0]
+        assert sent[AirconCommands.PresetTemp] == edge
+
+
+async def test_a_home_leave_unit_sends_a_low_heating_setpoint_as_a_plain_setpoint(
+    device,
+):
+    device.airco.Capabilities = replace(device.airco.Capabilities, vacant_property=True)
+    device.airco.Operation = True
+    device.airco.OperationMode = HVAC_TRANSLATION[HVACMode.HEAT]
+    device.async_queue_command = AsyncMock()
+    entity = AircoClimate(device)
+
+    await entity.async_set_temperature(temperature=17.0)
+
+    assert device.async_queue_command.call_args.args[0] == {
+        AirconCommands.PresetTemp: 17.0
+    }
+
+
+async def test_a_unit_without_home_leave_still_refuses_a_low_heating_setpoint(device):
+    device.airco.Capabilities = replace(
+        device.airco.Capabilities, vacant_property=False, preset_temp_range_2=False
+    )
+    device.airco.Operation = True
+    device.airco.OperationMode = HVAC_TRANSLATION[HVACMode.HEAT]
+    device.async_queue_command = AsyncMock()
+    entity = AircoClimate(device)
+
+    with pytest.raises(ServiceValidationError) as refused:
+        await entity.async_set_temperature(temperature=17.0)
+
+    assert refused.value.translation_key == "temperature_below_minimum"
+    device.async_queue_command.assert_not_awaited()
+
+
+async def test_the_offset_moves_the_home_leave_range_with_it(device):
+    _set_options(device, {CONF_TARGET_OFFSET: 1.0})
+    device.airco.Capabilities = replace(
+        device.airco.Capabilities, vacant_property=True, preset_temp_range_2=False
+    )
+    device.airco.Operation = True
+    device.airco.OperationMode = HVAC_TRANSLATION[HVACMode.COOL]
+    device.async_queue_command = AsyncMock()
+    entity = AircoClimate(device)
+
+    assert (entity.min_temp, entity.max_temp) == (11.0, 32.0)
+
+    await entity.async_set_temperature(temperature=32.0)
+
+    assert device.async_queue_command.call_args.args[0] == {
+        AirconCommands.PresetTemp: 31.0
+    }
+
+
+@pytest.mark.parametrize("offset", [-5.0, -2.0, 0.0])
+async def test_leaving_home_leave_never_restores_the_cooling_top(device, offset):
+    """At 31 in cooling the unit would report Home Leave again."""
+    _set_options(device, {CONF_TARGET_OFFSET: offset})
+    device.airco.Capabilities = replace(
+        device.airco.Capabilities, vacant_property=True, preset_temp_range_2=False
+    )
+    device.airco.Vacant = True
+    device.airco.Operation = True
+    device.airco.OperationMode = HVAC_TRANSLATION[HVACMode.COOL]
+    device.async_queue_command = AsyncMock()
+    entity = AircoClimate(device)
+    entity._update_state()
+
+    await entity.async_set_preset_mode(PRESET_NONE)
+
+    sent = device.async_queue_command.call_args.args[0][AirconCommands.PresetTemp]
+    assert HOME_LEAVE_SETPOINT_CEILING <= sent < HOME_LEAVE_TEMP_COOL
+    assert sent == NORMAL_TEMP - offset
+
+
 def test_temperatures_use_native_attrs_when_gate_is_open(device, monkeypatch):
     monkeypatch.setattr(climate_module, "_NATIVE_TEMPERATURE_ATTRS", True)
     device.airco.PresetTemp = 22

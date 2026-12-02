@@ -512,7 +512,7 @@ async def test_climate_commands_and_state_branches(platform_device):
     # call against min_temp/max_temp before this entity sees hvac_mode, so a
     # range that moved with the mode would reject a setpoint the same call
     # switches into a mode that allows it. It is the union over every mode,
-    # widened to the away setpoints this unit offers.
+    # which includes the away setpoints this unit offers.
     assert (entity.min_temp, entity.max_temp) == (10, 31)
     entity._attr_hvac_mode = HVACMode.FAN_ONLY
     assert (entity.min_temp, entity.max_temp) == (10, 31)
@@ -520,7 +520,7 @@ async def test_climate_commands_and_state_branches(platform_device):
     assert (entity.min_temp, entity.max_temp) == (10, 31)
     # The mode's own range still bites inside the call.
     with pytest.raises(ServiceValidationError) as too_low:
-        await entity.async_set_temperature(temperature=16)
+        await entity.async_set_temperature(temperature=9)
     assert too_low.value.translation_key == "temperature_below_minimum"
     assert too_low.value.generate_message is True
     entity._attr_hvac_mode = HVACMode.COOL
@@ -559,7 +559,13 @@ async def test_climate_commands_and_state_branches(platform_device):
     await entity.async_set_home_leave_mode(12, 31, 0, 13, 10, 1)
     assert platform_device.async_request_home_leave_mode_status.await_count == 1
     assert platform_device.async_set_home_leave_mode.await_args.args[0].TempRule == 12
+    assert entity._min_temp_for_mode(HVACMode.HEAT) == 10
+    assert entity._max_temp_for_mode(HVACMode.COOL) == 31
+    platform_device.airco.Capabilities = replace(
+        platform_device.airco.Capabilities, vacant_property=False
+    )
     assert entity._min_temp_for_mode(HVACMode.HEAT) == 18
+    assert entity._max_temp_for_mode(HVACMode.COOL) == 30
     platform_device.airco.Capabilities = replace(
         platform_device.airco.Capabilities, preset_temp_range_2=True
     )

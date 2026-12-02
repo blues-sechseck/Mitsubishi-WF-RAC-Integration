@@ -63,6 +63,7 @@ from .const import (
     HOME_LEAVE_TEMP_COOL,
     HOME_LEAVE_TEMP_HEAT,
     HVAC_TRANSLATION,
+    NORMAL_RANGE_CEILING,
     NORMAL_TEMP,
     SUPPORT_FLAGS,
     SUPPORT_SWING_HORIZONTAL_MODES,
@@ -440,26 +441,39 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         The manufacturer's operable table ('21 SRK-T-324) gives 18-30C
         throughout, but cooling goes lower on every model. PresetTempRange2
         models go further per the app's own table: Auto/Cool/Dry to 16, Heat
-        to 10 - that heating floor is unconfirmed on hardware.
+        to 10 - that heating floor is unconfirmed on hardware. A unit with
+        Home Leave takes a plain heating setpoint down to the Home Leave
+        temperature as well and reports Home Leave by itself below 18C.
         """
-        if self.coordinator.airco.Capabilities.preset_temp_range_2:
-            if hvac_mode == HVACMode.HEAT:
-                return 10
-            if hvac_mode in (HVACMode.COOL, HVACMode.DRY, HVACMode.AUTO):
-                return 16
+        capabilities = self.coordinator.airco.Capabilities
+        if hvac_mode == HVACMode.HEAT and (
+            capabilities.vacant_property or capabilities.preset_temp_range_2
+        ):
+            return HOME_LEAVE_TEMP_HEAT
+        if capabilities.preset_temp_range_2 and hvac_mode in (
+            HVACMode.COOL,
+            HVACMode.DRY,
+            HVACMode.AUTO,
+        ):
+            return 16
         return 16 if hvac_mode == HVACMode.COOL else 18
 
     def _max_temp_for_mode(self, hvac_mode: HVACMode) -> float:
         """Return the highest setpoint this hvac_mode allows.
 
         Depends on hvac_mode for PresetTempRange2 models - see
-        _min_temp_for_mode.
+        _min_temp_for_mode. A unit with Home Leave takes a plain cooling
+        setpoint up to the Home Leave temperature, which it then reports as
+        Home Leave by itself.
         """
-        if self.coordinator.airco.Capabilities.preset_temp_range_2 and hvac_mode in (
+        capabilities = self.coordinator.airco.Capabilities
+        if capabilities.preset_temp_range_2 and hvac_mode in (
             HVACMode.COOL,
             HVACMode.DRY,
         ):
             return 33
+        if capabilities.vacant_property and hvac_mode == HVACMode.COOL:
+            return HOME_LEAVE_TEMP_COOL
         return 30
 
     def _setpoint_range_for_mode(
@@ -533,25 +547,13 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
     def _advertised_range(self) -> tuple[float, float]:
         """The range HA validates against, and the one the slider offers.
 
-        Wider than that union wherever the away preset is offered: Home Leave
-        runs at 31C cooling and 10C heating, which the unit reports back as
-        its target temperature. They stay reachable through the preset alone -
-        a setpoint sent by hand is still held to its mode's range. Both carry
-        that mode's target offset, since that is the number the card shows.
+        The union of every mode's own range, each carrying its target offset
+        since that is the number the card shows. It is also the range a
+        setpoint is accepted in: the Home Leave temperatures are part of the
+        per-mode ranges on units that have Home Leave, so nothing the card
+        offers is refused afterwards.
         """
-        min_temp, max_temp = self._displayed_setpoint_range(None)
-        if self._attr_preset_modes:
-            return (
-                min(
-                    min_temp,
-                    HOME_LEAVE_TEMP_HEAT + self._resolve_target_offset(HVACMode.HEAT),
-                ),
-                max(
-                    max_temp,
-                    HOME_LEAVE_TEMP_COOL + self._resolve_target_offset(HVACMode.COOL),
-                ),
-            )
-        return (min_temp, max_temp)
+        return self._displayed_setpoint_range(None)
 
     @property
     def min_temp(self) -> float:
@@ -767,13 +769,16 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
             # showing 21 plus it. Held to the device's range too, which a
             # user's own request never is: this value is ours, and an offset
             # can push it under the mode's floor. Never below
-            # HOME_LEAVE_SETPOINT_CEILING either: the unit reports Home Leave
-            # for any setpoint under it, which an offset of +3.5 or more
-            # reaches in cooling and on a model whose heating starts at 10.
+            # HOME_LEAVE_SETPOINT_CEILING either, nor above
+            # NORMAL_RANGE_CEILING: the unit reports Home Leave for any
+            # setpoint under the one and from 31 on in cooling. An offset of
+            # +3.5 or more reaches the floor in cooling and on a model whose
+            # heating starts at 10; a negative one reaches the cooling top.
             low, high = self._setpoint_range_for_mode(
                 self._writing_mode(self._attr_hvac_mode)
             )
             low = max(low, HOME_LEAVE_SETPOINT_CEILING)
+            high = min(high, NORMAL_RANGE_CEILING)
             normal_temp = NORMAL_TEMP - self._offset_for_target(self._attr_hvac_mode)
             await self.coordinator.async_queue_command(
                 {AirconCommands.PresetTemp: max(low, min(high, normal_temp))}
