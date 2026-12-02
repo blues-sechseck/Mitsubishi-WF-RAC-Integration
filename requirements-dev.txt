@@ -8,6 +8,8 @@
 # 0.13.206+ requires >=3.13, 0.13.317+ requires >=3.14 and pulls a much more
 # current homeassistant pin.
 homeassistant>=2026.4.0
-pytest-homeassistant-custom-component
+# A floor, so pip cannot fall back to a release from 2021 while none pins the
+# newest homeassistant yet; it then takes the homeassistant this one pins.
+pytest-homeassistant-custom-component>=0.13.375
 mypy
 pywfrac==0.1.18
