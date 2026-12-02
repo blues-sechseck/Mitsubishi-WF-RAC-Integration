@@ -24,7 +24,6 @@ async def platform_device(hass):
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
     )
     device._api = AsyncMock()
     device._api.get_aircon_stats.return_value = {

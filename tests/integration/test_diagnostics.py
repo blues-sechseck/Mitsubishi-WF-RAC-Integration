@@ -45,7 +45,6 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
         sensitive_values["device_id"],
         sensitive_values["operator_id"],
         sensitive_values["airco_id"],
-        swing_selects_enabled_default=True,
         firmware_update_check_enabled=True,
         connection_method="https",
     )

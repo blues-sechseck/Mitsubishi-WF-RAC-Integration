@@ -107,7 +107,6 @@ async def _device(
         "device-id",
         "operator-id",
         "airco-id",
-        swing_selects_enabled_default=True,
         status_request_mode=mode,
     )
     device._api = AsyncMock()
@@ -440,7 +439,7 @@ async def test_setup_on_a_reduced_unit(hass: HomeAssistant):
     assert AIRCO_ID in remaining  # the climate entity
     assert f"{DOMAIN}-{AIRCO_ID}-problem" in remaining
     assert f"{DOMAIN}-{AIRCO_ID}-external-control" in remaining
-    assert f"{DOMAIN}-{AIRCO_ID}-home-leave-mode" in remaining
+    assert f"{DOMAIN}-{AIRCO_ID}-home-leave-mode" not in remaining  # deprecated
     assert f"{DOMAIN}-{AIRCO_ID}-occupancy" in remaining
     assert f"{DOMAIN}-{AIRCO_ID}-cool_hot_judge-sensor" not in remaining
     assert not remaining & {

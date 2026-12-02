@@ -90,6 +90,26 @@
     "external_temperature_unsupported": {
       "title": "{device_name} oda sıcaklığını kabul etmiyor",
       "description": "Bu cihaz oda sıcaklığı bildirmiyor ve kendisine gönderileni yok sayıyor; bu yüzden bu entegrasyonun seçeneklerinde ayarlanan iç sıcaklık kaynağının etkisi yok ve bunun için hiçbir şey gönderilmiyor. Kaynağı seçeneklerden kaldırabilirsiniz; entegrasyon yeniden yüklendiğinde bu mesaj kaybolur."
+    },
+    "deprecated_action": {
+      "title": "{action} eylemi kullanımdan kaldırıldı",
+      "description": "{action} kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak. Bunun yerine {replacement} kullanın ve {action} eylemini çağıran otomasyonları ve betikleri güncelleyin."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} kullanımdan kaldırıldı",
+      "description": "{entity_id}, {climate_entity} varlığının fan hızını ve salınım ayarlarını tekrarlar. Kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak; yeni kurulumlar artık oluşturmuyor. Kullananlar: {used_by}. Bunun yerine {climate_entity} varlığının fan modunu, salınım modunu ve yatay salınım modunu kullanın (climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode eylemleri), ardından bu varlığı silin."
+    },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} kullanımdan kaldırıldı",
+      "description": "{entity_id} kullanımdan kaldırıldı ve en erken {removal_version} sürümünde silinecek; yeni kurulumlar artık bunu oluşturmaz. Şunlar kullanıyor: {used_by}. {climate_entity} artık Home Leave'i kendisi karşılıyor: cihaz soğuturken veya ısıtırken away ile climate.set_preset_mode çağırın ya da hvac_mode ve bir Home Leave sıcaklığıyla (ısıtmada 18 °C altı, soğutmada 31 °C) climate.set_temperature çağırın. Ardından bu varlığı silin."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} kullanımdan kaldırıldı",
+      "description": "{entity_id}, {climate_entity} varlığının hedef sıcaklığını tekrarlar. Kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak; yeni kurulumlar artık oluşturmuyor. Kullananlar: {used_by}. Bunun yerine {climate_entity} varlığının hedef sıcaklık özniteliğini kullanın, ardından bu varlığı silin."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} kullanımdan kaldırıldı",
+      "description": "{entity_id} kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak; yeni kurulumlar artık oluşturmuyor. Kullananlar: {used_by}. Klima kimliği cihazın MAC adresidir; Home Assistant bunu cihazın ağ bağlantısı olarak da saklar. IP adresi, entegrasyon girişindeki Yeniden yapılandır bölümünde gösterilir ve değiştirilebilir. Operatör kimliği ve cihaz kimliği, yerine bir şey olmayan dahili tanımlayıcılardır. Varlığı bu otomasyonlardan ve betiklerden çıkarın, ardından silin."
     }
   },
   "options": {
@@ -491,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Yatay salınım modunu ayarla",
-      "description": "Yatay (sol/sağ) salınım modunu ayarlar.",
+      "description": "Kullanımdan kaldırıldı, bunun yerine climate.set_swing_horizontal_mode kullanın. En erken 2027.7 sürümünde kaldırılacak. Yatay (sol/sağ) salınım modunu ayarlar.",
       "fields": {
         "swing_mode": {
           "name": "Yatay salınım modu",
@@ -501,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Dikey salınım modunu ayarla",
-      "description": "Dikey (yukarı/aşağı) salınım modunu ayarlar.",
+      "description": "Kullanımdan kaldırıldı, bunun yerine climate.set_swing_mode kullanın. En erken 2027.7 sürümünde kaldırılacak. Dikey (yukarı/aşağı) salınım modunu ayarlar.",
       "fields": {
         "swing_mode": {
           "name": "Dikey salınım modu",

@@ -1,5 +1,6 @@
 # Names and descriptions live in strings.json, not here: this file has no
 # language variants, so anything written in it reaches every user in English.
+# Deprecated, see deprecations.py: the description in strings.json says so.
 set_horizontal_swing_mode:
   # An entity service registered on the climate platform, so target entities
   # of this integration's climate domain rather than devices.
@@ -24,6 +25,7 @@ set_horizontal_swing_mode:
             - "right_right"
             - "left_right"
             - "right_left"
+# Deprecated, see deprecations.py: the description in strings.json says so.
 set_vertical_swing_mode:
   target:
     entity:

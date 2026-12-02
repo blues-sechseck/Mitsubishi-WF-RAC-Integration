@@ -143,6 +143,26 @@
     "external_temperature_unsupported": {
       "title": "{device_name} 不接受室溫輸入",
       "description": "此裝置不回報室溫，也會忽略傳送給它的室溫，因此在此整合選項中設定的室內溫度來源不會產生作用，也不會為此傳送任何內容。您可以在選項中移除該來源；整合重新載入後，此訊息就會消失。"
+    },
+    "deprecated_action": {
+      "title": "動作 {action} 已棄用",
+      "description": "{action} 已棄用，最早在 {removal_version} 移除。請改用 {replacement}，並更新呼叫 {action} 的自動化和腳本。"
+    },
+    "deprecated_select": {
+      "title": "{entity_id} 已棄用",
+      "description": "{entity_id} 重複了 {climate_entity} 的風速和擺風設定。它已棄用，最早在 {removal_version} 移除，新安裝不再建立它。使用者：{used_by}。請改用 {climate_entity} 的風扇模式、擺風模式和水平擺風模式（動作 climate.set_fan_mode、climate.set_swing_mode、climate.set_swing_horizontal_mode），然後刪除此實體。"
+    },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} 已棄用",
+      "description": "{entity_id} 已棄用,最早將在 {removal_version} 移除;新安裝不再建立它。使用者:{used_by}。現在 {climate_entity} 可直接處理 Home Leave:在製冷或製熱時以 away 呼叫 climate.set_preset_mode,或以 hvac_mode 與 Home Leave 溫度(製熱低於 18 °C,製冷為 31 °C)呼叫 climate.set_temperature。然後刪除此實體。"
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} 已棄用",
+      "description": "{entity_id} 重複了 {climate_entity} 的目標溫度。它已棄用，最早在 {removal_version} 移除，新安裝不再建立它。使用者：{used_by}。請改用 {climate_entity} 的目標溫度屬性，然後刪除此實體。"
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} 已棄用",
+      "description": "{entity_id} 已棄用，最早在 {removal_version} 移除，新安裝不再建立它。使用者：{used_by}。空調 ID 是裝置的 MAC 位址，Home Assistant 也將其儲存為裝置的網路連線。IP 位址在整合項目的「重新設定」中顯示並可變更。操作員 ID 和裝置 ID 是內部識別碼，沒有替代項。請從這些自動化和腳本中移除該實體，然後刪除它。"
     }
   },
   "options": {
@@ -491,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "設定左右風向",
-      "description": "設定左右（水平）風向。",
+      "description": "已棄用，請改用 climate.set_swing_horizontal_mode。最早在 2027.7 移除。設定左右（水平）風向。",
       "fields": {
         "swing_mode": {
           "name": "左右風向",
@@ -501,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "設定上下風向",
-      "description": "設定上下（垂直）風向。",
+      "description": "已棄用，請改用 climate.set_swing_mode。最早在 2027.7 移除。設定上下（垂直）風向。",
       "fields": {
         "swing_mode": {
           "name": "上下風向",
