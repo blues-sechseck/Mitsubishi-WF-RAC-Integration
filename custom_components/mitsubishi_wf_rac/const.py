@@ -30,9 +30,10 @@ CONF_AVAILABILITY_RETRY_LIMIT = "availability_retry_limit"
 # availability polling, this isn't required for the integration to work, and
 # some users may not want any cloud call at all - see Device._maybe_check_firmware_update().
 CONF_FIRMWARE_UPDATE_CHECK = "firmware_update_check"
-# Read only for entries created before swing selects were always registered.
-# New entries must not write this key.
-CONF_CREATE_SWING_MODE_SELECT = "create_swing_mode_select"
+# First release that may drop everything deprecated: the two swing actions,
+# the swing/fan selects and the sensors that repeat the climate entity or a
+# static identifier. Every text that names a removal date reads it from here.
+DEPRECATION_REMOVAL_VERSION = "2027.7"
 CONF_CONNECTION_METHOD = "connection_method"
 # Learned, not configured: which shape of operation-data request this unit can
 # be asked with. Written by ForeignWriterWatch.check_request_was_applied() the first time

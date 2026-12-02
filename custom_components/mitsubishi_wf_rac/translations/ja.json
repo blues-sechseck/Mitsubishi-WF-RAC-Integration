@@ -143,6 +143,26 @@
     "external_temperature_unsupported": {
       "title": "{device_name} は室温の入力を受け付けません",
       "description": "この機器は室温を報告せず、送られた室温も無視します。そのため、この連携のオプションで設定した室内温度ソースは効果がなく、そのための送信も行われません。オプションからソースを削除できます。連携を再読み込みすると、このメッセージは消えます。"
+    },
+    "deprecated_action": {
+      "title": "アクション {action} は非推奨です",
+      "description": "{action} は非推奨で、{removal_version} 以降に削除されます。代わりに {replacement} を使い、{action} を呼び出しているオートメーションとスクリプトを更新してください。"
+    },
+    "deprecated_select": {
+      "title": "{entity_id} は非推奨です",
+      "description": "{entity_id} は {climate_entity} の風量とスイングの設定を重複して表示します。非推奨で、{removal_version} 以降に削除されます。新規インストールでは作成されません。使用中: {used_by}。代わりに {climate_entity} のファンモード、スイングモード、水平スイングモード（アクション climate.set_fan_mode、climate.set_swing_mode、climate.set_swing_horizontal_mode）を使い、このエンティティを削除してください。"
+    },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} は非推奨です",
+      "description": "{entity_id} は非推奨で、早くても {removal_version} で削除されます。新規インストールでは作成されません。使用元: {used_by}。Home Leave は {climate_entity} で直接扱えます。冷房中または暖房中に climate.set_preset_mode を away で呼び出すか、hvac_mode と Home Leave の温度(暖房は 18 °C 未満、冷房は 31 °C)を指定して climate.set_temperature を呼び出してください。その後、このエンティティを削除してください。"
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} は非推奨です",
+      "description": "{entity_id} は {climate_entity} の目標温度を重複して表示します。非推奨で、{removal_version} 以降に削除されます。新規インストールでは作成されません。使用中: {used_by}。代わりに {climate_entity} の目標温度の属性を使い、このエンティティを削除してください。"
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} は非推奨です",
+      "description": "{entity_id} は非推奨で、{removal_version} 以降に削除されます。新規インストールでは作成されません。使用中: {used_by}。エアコン ID はユニットの MAC アドレスで、Home Assistant もデバイスのネットワーク接続として保存しています。IP アドレスは、連携エントリの「再構成」で確認・変更できます。オペレーター ID とデバイス ID は内部識別子で、代替はありません。これらのオートメーションとスクリプトからエンティティを外し、削除してください。"
     }
   },
   "options": {
@@ -491,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "左右ルーバーを設定",
-      "description": "左右（水平）のルーバー位置を設定します。",
+      "description": "非推奨です。代わりに climate.set_swing_horizontal_mode を使ってください。2027.7 以降に削除されます。左右（水平）のルーバー位置を設定します。",
       "fields": {
         "swing_mode": {
           "name": "左右ルーバー",
@@ -501,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "上下ルーバーを設定",
-      "description": "上下（垂直）のルーバー位置を設定します。",
+      "description": "非推奨です。代わりに climate.set_swing_mode を使ってください。2027.7 以降に削除されます。上下（垂直）のルーバー位置を設定します。",
       "fields": {
         "swing_mode": {
           "name": "上下ルーバー",

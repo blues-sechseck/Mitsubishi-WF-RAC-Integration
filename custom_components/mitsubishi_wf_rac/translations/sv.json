@@ -90,6 +90,26 @@
     "external_temperature_unsupported": {
       "title": "{device_name} tar inte emot en rumstemperatur",
       "description": "Den här enheten rapporterar ingen rumstemperatur och ignorerar en som skickas till den, så inomhustemperaturkällan som angetts i den här integrationens alternativ har ingen effekt, och inget skickas för den. Du kan ta bort källan i alternativen; det här meddelandet försvinner när integrationen har laddats om."
+    },
+    "deprecated_action": {
+      "title": "Åtgärden {action} är föråldrad",
+      "description": "{action} är föråldrad och tas tidigast bort i {removal_version}. Använd {replacement} i stället och uppdatera de automationer och skript som anropar {action}."
+    },
+    "deprecated_select": {
+      "title": "{entity_id} är föråldrad",
+      "description": "{entity_id} upprepar fläkthastigheten och svängningsinställningarna i {climate_entity}. Den är föråldrad och tas tidigast bort i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. Använd i stället fläktläget, svängningsläget och det horisontella svängningsläget i {climate_entity} (åtgärderna climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) och ta sedan bort den här entiteten."
+    },
+    "deprecated_home_leave_select": {
+      "title": "{entity_id} är föråldrad",
+      "description": "{entity_id} är föråldrad och tas bort tidigast i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. {climate_entity} täcker nu Home Leave själv: anropa climate.set_preset_mode med away medan enheten kyler eller värmer, eller climate.set_temperature med hvac_mode och en Home Leave-temperatur (under 18 °C vid värme, 31 °C vid kyla). Ta sedan bort den här entiteten."
+    },
+    "deprecated_target_temperature_sensor": {
+      "title": "{entity_id} är föråldrad",
+      "description": "{entity_id} upprepar måltemperaturen i {climate_entity}. Den är föråldrad och tas tidigast bort i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. Använd i stället attributet för måltemperatur i {climate_entity} och ta sedan bort den här entiteten."
+    },
+    "deprecated_identifier_sensor": {
+      "title": "{entity_id} är föråldrad",
+      "description": "{entity_id} är föråldrad och tas tidigast bort i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. Luftkonditioneringens id är enhetens MAC-adress, som Home Assistant också sparar som enhetens nätverksanslutning. IP-adressen visas, och kan ändras, under Konfigurera om på integrationsposten. Operatörs-id och enhets-id är interna id utan ersättning. Ta bort entiteten från de automationerna och skripten och ta sedan bort den."
     }
   },
   "options": {
@@ -491,7 +511,7 @@
   "services": {
     "set_horizontal_swing_mode": {
       "name": "Ställ in horisontellt svängläge",
-      "description": "Ställer in det horisontella (vänster/höger) svängläget.",
+      "description": "Föråldrad, använd climate.set_swing_horizontal_mode i stället. Tas tidigast bort i 2027.7. Ställer in det horisontella (vänster/höger) svängläget.",
       "fields": {
         "swing_mode": {
           "name": "Horisontellt svängläge",
@@ -501,7 +521,7 @@
     },
     "set_vertical_swing_mode": {
       "name": "Ställ in vertikalt svängläge",
-      "description": "Ställer in det vertikala (upp/ner) svängläget.",
+      "description": "Föråldrad, använd climate.set_swing_mode i stället. Tas tidigast bort i 2027.7. Ställer in det vertikala (upp/ner) svängläget.",
       "fields": {
         "swing_mode": {
           "name": "Vertikalt svängläge",

@@ -75,6 +75,7 @@ from .const import (
     SIGNAL_SET_ENERGY_TOTAL,
 )
 from .coordinator import Device
+from .deprecations import deprecated_entity_wanted
 from .entity import WfRacEntity
 from .service_data import RESEARCH_CONTEXT
 
@@ -97,16 +98,11 @@ async def async_setup_entry(
     entities = [
         TemperatureSensor(device, ATTR_INSIDE_TEMPERATURE),
         TemperatureSensor(device, ATTR_OUTSIDE_TEMPERATURE),
-        TemperatureSensor(device, ATTR_TARGET_TEMPERATURE, False),
         # The `enable` flag decides entity_registry_enabled_default: on for
         # readings that say something about the unit, off for the internal
         # plumbing (ids, session, addressing) that only matters when
         # diagnosing a connection problem. All of these come out of the
         # regular poll, so enabling one costs no extra request.
-        DiagnosticsSensor(device, CONF_AIRCO_ID),
-        DiagnosticsSensor(device, CONF_OPERATOR_ID),
-        DiagnosticsSensor(device, ATTR_DEVICE_ID),
-        DiagnosticsSensor(device, CONF_HOST),
         DiagnosticsSensor(device, ATTR_CONNECTED_ACCOUNTS),
         DiagnosticsSensor(device, CONF_ERROR, True),
         DiagnosticsSensor(device, ATTR_UPDATED_BY, True),
@@ -118,6 +114,20 @@ async def async_setup_entry(
         DiagnosticsSensor(device, ATTR_LED_STATUS),
         DiagnosticsSensor(device, ATTR_AUTO_HEATING, True),
         DiagnosticsSensor(device, ATTR_MODEL_NR),
+    ]
+    # Deprecated: the target temperature repeats the climate entity's, the ids
+    # and the host never change. Only for an installation that already has
+    # them enabled (see deprecations.py).
+    entities += [
+        entity
+        for entity in (
+            TemperatureSensor(device, ATTR_TARGET_TEMPERATURE, False),
+            DiagnosticsSensor(device, CONF_AIRCO_ID),
+            DiagnosticsSensor(device, CONF_OPERATOR_ID),
+            DiagnosticsSensor(device, ATTR_DEVICE_ID),
+            DiagnosticsSensor(device, CONF_HOST),
+        )
+        if deprecated_entity_wanted(hass, entry.entry_id, "sensor", entity.unique_id)
     ]
     if device.airco.Electric is not None:
         entities.append(EnergySensor(device))
