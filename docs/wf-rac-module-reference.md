@@ -258,8 +258,9 @@ format with `result: 20` too `[UR]`, although its wireless image is unchanged.
 
 **What this means for a client:**
 
-- **Pick the format from the firmware, not by trial.** Read `getDeviceInfo`,
-  apply the rule above, and register once in that format. Check again when the
+- **Pick the format from the firmware, not by trial.** Read `getAirconStat`
+  (the versions are in its answer, §2.8, not in `getDeviceInfo`), apply the
+  rule above, and register once in that format. Check again when the
   reported versions change: a unit can be updated while your client runs.
 - **Treat `result: 20` on registration as "wrong format"** and retry once in
   the other one; that covers units the rule misses. Do not switch on `1`, `11`
@@ -1488,9 +1489,10 @@ and `WCBN4612L` 054/999. All three need account management V2 (§2.5). A unit on
 this firmware does not go back to an older one, so the update cannot be
 undone. `[FW]`
 
-Both numbers are reported by `getDeviceInfo` as `wireless`/`mcu`, alongside
-`firmType` (one `WCBN4612L` unit omitted the `mcu` key `[UR]`). Quote all three when reporting a problem — the pair alone is
-ambiguous.
+Both numbers are reported in the `getAirconStat` answer as `wireless.firmVer`
+and `mcu.firmVer`, alongside `firmType` (§2.8). One `WCBN4612L` unit omitted
+the `mcu` key. `getDeviceInfo` does not carry them. `[UR]` Quote all three when
+reporting a problem — the pair alone is ambiguous.
 
 Updating is the app's job and is deliberately **not** documented here. Two
 things are worth knowing before anyone goes looking:
