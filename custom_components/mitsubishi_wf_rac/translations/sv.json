@@ -339,6 +339,9 @@
       "indoor_humidity": {
         "name": "Luftfuktighet"
       },
+      "setpoint_compensation": {
+        "name": "Börvärdeskompensation"
+      },
       "research_data": {
         "name": "Forskningsdata"
       },

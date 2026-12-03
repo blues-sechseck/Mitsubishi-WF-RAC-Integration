@@ -339,6 +339,9 @@
       "indoor_humidity": {
         "name": "Mitrums"
       },
+      "setpoint_compensation": {
+        "name": "Uzstādītās temperatūras korekcija"
+      },
       "research_data": {
         "name": "Pētījuma dati"
       },

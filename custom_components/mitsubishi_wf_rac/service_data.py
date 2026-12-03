@@ -32,6 +32,7 @@ from pywfrac import (
     SERVICE_DATA_HUMIDITY,
     SERVICE_DATA_INDOOR_COIL_OUTLET_RAW,
     SERVICE_DATA_INDOOR_COIL_RAW,
+    SERVICE_DATA_INTERNAL_SETPOINT,
     SERVICE_DATA_OPERATING_CURRENT,
     SERVICE_DATA_OUTDOOR_COIL_RAW,
     SERVICE_DATA_PROTECTION_RAW,
@@ -183,6 +184,9 @@ SERVICE_DATA_INTERVALS: Final[dict[int, timedelta]] = {
     SERVICE_DATA_DISCHARGE_SUPERHEAT_RAW: SERVICE_DATA_INTERVAL_SLOW,
     SERVICE_DATA_PROTECTION_RAW: SERVICE_DATA_INTERVAL_SLOW,
     SERVICE_DATA_SILENT_OPERATION: SERVICE_DATA_INTERVAL_SLOW,
+    # Constant for a given mode and setpoint, so there is little to catch;
+    # carry_forward() asks again as soon as either changes.
+    SERVICE_DATA_INTERNAL_SETPOINT: SERVICE_DATA_INTERVAL_SLOW,
 }
 
 # A code is due once it is within this much of its interval. Polls are stamped
@@ -192,10 +196,17 @@ SERVICE_DATA_INTERVALS: Final[dict[int, timedelta]] = {
 SERVICE_DATA_DUE_TOLERANCE: Final = MIN_TIME_BETWEEN_UPDATES / 2
 
 
+def _unit_on(airco: Aircon | None) -> bool:
+    """Whether the last reading has the unit switched on."""
+    return airco is not None and bool(airco.Operation)
+
+
 # Codes that are only worth asking while a condition holds, as a predicate on
 # the last reading. Codes without an entry are always eligible.
 SERVICE_DATA_ONLY_WHEN: Final[dict[int, Callable[[Aircon | None], bool]]] = {
     SERVICE_DATA_HOT_START: hot_start_possible,
+    # The unit has no internal setpoint to report while it is off.
+    SERVICE_DATA_INTERNAL_SETPOINT: _unit_on,
 }
 
 # Codes whose condition above reads another code, which therefore has to be
@@ -233,6 +244,8 @@ SERVICE_DATA_FIELDS = (
     "SilentOperation",
     "IndoorHumidity",
     "IndoorHumidityRaw",
+    "InternalSetpoint",
+    "InternalSetpointRaw",
     "CompressorFrequency",
     "CompressorFrequencyRaw",
     "OperatingCurrent",
@@ -250,6 +263,9 @@ SERVICE_DATA_FIELDS = (
     "DischargeSuperheatRaw",
     "ProtectionRaw",
 )
+
+# The fields of the internal setpoint reading (0x05).
+INTERNAL_SETPOINT_FIELDS: Final = ("InternalSetpoint", "InternalSetpointRaw")
 
 # These codes answer on at least one tested unit, meaning unknown.
 RESEARCH_SERVICE_DATA_CODES: Final = (
@@ -394,6 +410,7 @@ class ResearchData:
 SERVICE_DATA_DERIVED_FROM = {
     "HotStart": "HotStartRaw",
     "IndoorHumidity": "IndoorHumidityRaw",
+    "InternalSetpoint": "InternalSetpointRaw",
     "IndoorCoilTemp": "IndoorCoilRaw",
     "IndoorCoilOutletTemp": "IndoorCoilOutletRaw",
     "OutdoorCoilTemp": "OutdoorCoilRaw",
@@ -831,8 +848,11 @@ class ServiceDataChannel:
                     self._device.device_name,
                 )
         dropped: list[timedelta] = []
+        setpoint_outdated = self._internal_setpoint_outdated(current, new_airco)
         for name in SERVICE_DATA_FIELDS:
             if getattr(new_airco, name) is not None:
+                continue
+            if setpoint_outdated and name in INTERNAL_SETPOINT_FIELDS:
                 continue
             source = SERVICE_DATA_DERIVED_FROM.get(name)
             if source is not None and getattr(new_airco, source) is not None:
@@ -861,6 +881,28 @@ class ServiceDataChannel:
             # is still reported, once, rather than silently leaving the sensors
             # unknown.
             self._note_expired(SERVICE_DATA_MAX_AGE)
+
+    def _internal_setpoint_outdated(self, current: Aircon, new_airco: Aircon) -> bool:
+        """Whether the carried internal setpoint no longer matches the unit.
+
+        It belongs to one mode and one setpoint; compared with another it would
+        read as a wrong compensation. Dropping it also makes the next request
+        ask for it, whatever its interval says. A reading that arrived with
+        the new state is the one that matches it.
+        """
+        if new_airco.InternalSetpointRaw is not None or (
+            current.Operation,
+            current.OperationMode,
+            current.PresetTemp,
+        ) == (new_airco.Operation, new_airco.OperationMode, new_airco.PresetTemp):
+            return False
+        if current.InternalSetpointRaw is not None:
+            _LOGGER.debug(
+                "[%s] mode or setpoint changed; reading the internal setpoint again",
+                self._device.device_name,
+            )
+        self.mark_overdue(SERVICE_DATA_INTERNAL_SETPOINT)
+        return True
 
     def _accept_real_humidity_30(self, new_airco: Aircon) -> None:
         """Show 30 % once the unit has proved it has a humidity sensor.

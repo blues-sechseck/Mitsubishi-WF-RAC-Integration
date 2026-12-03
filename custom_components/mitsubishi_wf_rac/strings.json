@@ -339,6 +339,9 @@
       "indoor_humidity": {
         "name": "Humidity"
       },
+      "setpoint_compensation": {
+        "name": "Setpoint compensation"
+      },
       "research_data": {
         "name": "Research data"
       },

@@ -456,6 +456,9 @@
       "indoor_humidity": {
         "name": "Luchtvochtigheid"
       },
+      "setpoint_compensation": {
+        "name": "Setpoint-correctie"
+      },
       "research_data": {
         "name": "Onderzoeksgegevens"
       },

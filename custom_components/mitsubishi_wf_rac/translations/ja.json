@@ -456,6 +456,9 @@
       "indoor_humidity": {
         "name": "湿度"
       },
+      "setpoint_compensation": {
+        "name": "設定温度の補正量"
+      },
       "research_data": {
         "name": "調査データ"
       },

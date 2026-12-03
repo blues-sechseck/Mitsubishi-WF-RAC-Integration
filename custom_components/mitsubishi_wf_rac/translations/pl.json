@@ -339,6 +339,9 @@
       "indoor_humidity": {
         "name": "Wilgotność"
       },
+      "setpoint_compensation": {
+        "name": "Korekta temperatury zadanej"
+      },
       "research_data": {
         "name": "Dane badawcze"
       },

@@ -27,6 +27,7 @@ from pywfrac import (
     SERVICE_DATA_HUMIDITY,
     SERVICE_DATA_INDOOR_COIL_OUTLET_RAW,
     SERVICE_DATA_INDOOR_COIL_RAW,
+    SERVICE_DATA_INTERNAL_SETPOINT,
     SERVICE_DATA_OPERATING_CURRENT,
     SERVICE_DATA_OUTDOOR_COIL_RAW,
     SERVICE_DATA_PROTECTION_RAW,
@@ -1581,6 +1582,24 @@ async def test_raw_service_data_sensor_requests_its_segment_code(
         is_status_request=True,
         retry_when_locked=False,
     )
+
+
+@pytest.mark.parametrize(("on", "asked"), [(True, True), (False, False)])
+async def test_internal_setpoint_is_requested_only_while_the_unit_is_on(
+    device, monkeypatch, on, asked
+):
+    _shorten_service_data_timing(monkeypatch)
+    device._airco = Aircon(Operation=on)
+    monkeypatch.setattr(
+        device, "async_contexts", lambda: {SERVICE_DATA_INTERNAL_SETPOINT}
+    )
+    device.set_airco = set_airco = AsyncMock()
+
+    device.maybe_request_service_data()
+    await asyncio.sleep(0.05)
+
+    codes = set_airco.await_args.args[0][AirconCommands.ServiceDataStatusRequest]
+    assert (SERVICE_DATA_INTERNAL_SETPOINT in codes) is asked
 
 
 def _stats_response_with_expires(payload: str, expires: int) -> dict:

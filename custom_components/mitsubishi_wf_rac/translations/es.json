@@ -339,6 +339,9 @@
       "indoor_humidity": {
         "name": "Humedad"
       },
+      "setpoint_compensation": {
+        "name": "Compensación de consigna"
+      },
       "research_data": {
         "name": "Datos de investigación"
       },

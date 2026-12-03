@@ -456,6 +456,9 @@
       "indoor_humidity": {
         "name": "濕度"
       },
+      "setpoint_compensation": {
+        "name": "設定溫度補償"
+      },
       "research_data": {
         "name": "研究資料"
       },

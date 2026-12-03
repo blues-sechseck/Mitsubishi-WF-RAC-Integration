@@ -96,6 +96,7 @@ ATTR_OUTDOOR_COIL_RAW = "outdoor_coil_raw"
 ATTR_DISCHARGE_SUPERHEAT_RAW = "discharge_superheat_raw"
 ATTR_PROTECTION_RAW = "protection_raw"
 ATTR_INDOOR_HUMIDITY = "indoor_humidity"
+ATTR_SETPOINT_COMPENSATION = "setpoint_compensation"
 # Every type ServiceDataSensor is built for; the registry cleanup for units
 # without an operation-data channel (reduced_status.py) names them from here.
 SERVICE_DATA_SENSOR_TYPES = (
@@ -116,6 +117,7 @@ SERVICE_DATA_SENSOR_TYPES = (
     ATTR_DISCHARGE_SUPERHEAT_RAW,
     ATTR_PROTECTION_RAW,
     ATTR_INDOOR_HUMIDITY,
+    ATTR_SETPOINT_COMPENSATION,
 )
 
 # New offset constants
