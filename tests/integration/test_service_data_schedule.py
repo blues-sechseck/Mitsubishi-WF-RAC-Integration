@@ -23,6 +23,7 @@ from pywfrac import (
     SERVICE_DATA_INDOOR_COIL_RAW,
     SERVICE_DATA_INTERNAL_SETPOINT,
     SERVICE_DATA_REFUSALS_TO_SUSPEND,
+    SERVICE_DATA_RELAX_AFTER,
     SERVICE_DATA_SILENT_OPERATION,
     Aircon,
     AirconCommands,
@@ -38,6 +39,7 @@ from custom_components.mitsubishi_wf_rac.service_data import (
     RESEARCH_CONTEXT,
     RESEARCH_SERVICE_DATA_CODES,
     SERVICE_DATA_INTERVALS,
+    service_data_effective_interval,
     service_data_expiry,
     service_data_refused_issue_id,
 )
@@ -492,6 +494,91 @@ async def test_a_fresh_code_does_not_keep_the_others_alive(platform_device):
 
     assert new_airco.CompressorFrequency is None
     assert new_airco.HotGasTemp is None
+
+
+# --- stretch: a code the unit refuses more often is asked less often ---------
+
+
+def _stretch(channel, code: int, factor: int) -> None:
+    """Drive the unit's record until `code` is stretched to `factor`."""
+    other = SERVICE_DATA_SILENT_OPERATION
+    _prove(channel, code, other)
+    for i in range(2000):
+        if channel._refusals.stretch(code) >= factor:
+            return
+        channel.note_request((code, other), refused=i % 4 == 0)
+        channel.note_request((other,), refused=False)
+    raise AssertionError("stretch not reached")
+
+
+def test_the_effective_interval_is_capped_per_code():
+    assert service_data_effective_interval(FAST) == timedelta(seconds=60)
+    assert service_data_effective_interval(FAST, 2) == timedelta(seconds=120)
+    assert service_data_effective_interval(FAST, 8) == timedelta(seconds=240)
+    assert service_data_effective_interval(SLOW, 8) == timedelta(minutes=10)
+    hot = SERVICE_DATA_HOT_START
+    assert service_data_effective_interval(hot, 8) == timedelta(seconds=120)
+
+
+def test_a_stretched_code_is_asked_less_often(platform_device):
+    channel = platform_device.service_data
+    _stretch(channel, FAST, 4)
+    assert channel.interval(FAST) == timedelta(seconds=240)
+    _read_before_send(channel, FAST, 100)
+    assert FAST not in channel.select([FAST], platform_device.airco)
+    _read_before_send(channel, FAST, 221)
+    assert FAST in channel.select([FAST], platform_device.airco)
+
+
+def test_a_hot_start_is_never_asked_less_often_than_every_two_minutes(
+    platform_device, monkeypatch
+):
+    monkeypatch.setattr(service_data_module, "SERVICE_DATA_ONLY_WHEN", {})
+    channel = platform_device.service_data
+    hot = SERVICE_DATA_HOT_START
+    _stretch(channel, hot, 8)
+    assert channel.interval(hot) == timedelta(seconds=120)
+    _read_before_send(channel, hot, 40)
+    assert hot not in channel.select([hot], None)
+    _read_before_send(channel, hot, 121)
+    assert hot in channel.select([hot], None)
+
+
+async def test_the_expiry_follows_the_stretch(platform_device):
+    channel = platform_device.service_data
+    _stretch(channel, FAST, 4)
+    assert channel.expiry(FAST) == service_data_expiry(FAST, 4)
+    assert channel.expiry(FAST) > service_data_expiry(FAST)
+    platform_device._airco.CompressorFrequency = 40.0
+    _read_ago(channel, FAST, service_data_expiry(FAST).total_seconds() + 1)
+
+    new_airco = Aircon()
+    channel.carry_forward(new_airco)
+
+    assert new_airco.CompressorFrequency == 40.0
+
+
+def test_a_clean_run_brings_the_interval_back(platform_device):
+    channel = platform_device.service_data
+    _stretch(channel, FAST, 4)
+    for _ in range(SERVICE_DATA_RELAX_AFTER * 2):
+        channel.note_request((FAST, SERVICE_DATA_SILENT_OPERATION), refused=False)
+    assert channel.interval(FAST) == timedelta(seconds=60)
+
+
+def test_the_stretch_summary_names_the_code_and_its_interval(platform_device):
+    channel = platform_device.service_data
+    _stretch(channel, FAST, 2)
+    summary = channel.stretch_summary()[f"0x{FAST:02X}"]
+    assert summary["factor"] >= 2
+    assert summary["interval_seconds"] == channel.interval(FAST).total_seconds()
+
+
+async def test_a_refused_request_is_recorded_once(platform_device):
+    channel = platform_device.service_data
+    _prove(channel, SERVICE_DATA_SILENT_OPERATION)
+    channel.note_request((FAST,), refused=True)
+    assert channel._refusals.stretch_summary()[FAST].requests == 1
 
 
 # --- silent operation -------------------------------------------------------

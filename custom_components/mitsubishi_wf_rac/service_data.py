@@ -25,8 +25,10 @@ from pywfrac import (
     SERVICE_DATA_CODE_BY_FIELD,
     SERVICE_DATA_CODES,
     SERVICE_DATA_COMPRESSOR_FREQ,
+    SERVICE_DATA_DERIVED_FROM,
     SERVICE_DATA_DISCHARGE_SUPERHEAT_RAW,
     SERVICE_DATA_EEV_PULSES,
+    SERVICE_DATA_FIELDS,
     SERVICE_DATA_HOT_GAS_TEMP,
     SERVICE_DATA_HOT_START,
     SERVICE_DATA_HUMIDITY,
@@ -229,40 +231,46 @@ def service_data_interval(code: int) -> timedelta:
     return SERVICE_DATA_INTERVALS.get(code, SERVICE_DATA_REQUEST_INTERVAL)
 
 
-def service_data_expiry(code: int) -> timedelta:
-    """How long a code's last value may be carried before it reads unknown."""
+# How far a unit that refuses a code's requests more often than the rest may
+# push that code's interval (see ServiceDataRefusals.stretch()). A hot start
+# lasts two to six minutes, so asking less often than every two would let
+# hvac_action miss it; every other code may wait up to four of its intervals,
+# but never more than ten minutes, which keeps its value useful for the
+# energy and efficiency figures built on it.
+SERVICE_DATA_STRETCH_CAP_DEFAULT_FACTOR: Final = 4
+SERVICE_DATA_STRETCH_CAP_DEFAULT_MAX: Final = timedelta(minutes=10)
+SERVICE_DATA_STRETCH_CAP: Final[dict[int, timedelta]] = {
+    SERVICE_DATA_HOT_START: timedelta(seconds=120),
+}
+
+
+def service_data_effective_interval(code: int, stretch: int = 1) -> timedelta:
+    """A code's interval for a unit that has stretched it by `stretch`.
+
+    Never below the code's own interval and never above its cap.
+    """
+    base = service_data_interval(code)
+    cap = SERVICE_DATA_STRETCH_CAP.get(
+        code,
+        min(
+            base * SERVICE_DATA_STRETCH_CAP_DEFAULT_FACTOR,
+            SERVICE_DATA_STRETCH_CAP_DEFAULT_MAX,
+        ),
+    )
+    return max(base, min(base * stretch, cap))
+
+
+def service_data_expiry(code: int, stretch: int = 1) -> timedelta:
+    """How long a code's last value may be carried before it reads unknown.
+
+    Follows the stretched interval, so a code asked less often does not go
+    unknown between its answers.
+    """
     return (
-        SERVICE_DATA_EXPIRY_FACTOR * service_data_interval(code)
+        SERVICE_DATA_EXPIRY_FACTOR * service_data_effective_interval(code, stretch)
         + SERVICE_DATA_SHORT_PAUSE_SPAN
     )
 
-
-# Fields fed exclusively by those segments.
-SERVICE_DATA_FIELDS = (
-    "HotStart",
-    "HotStartRaw",
-    "SilentOperation",
-    "IndoorHumidity",
-    "IndoorHumidityRaw",
-    "InternalSetpoint",
-    "InternalSetpointRaw",
-    "CompressorFrequency",
-    "CompressorFrequencyRaw",
-    "OperatingCurrent",
-    "OperatingCurrentRaw",
-    "HotGasTemp",
-    "HotGasTempRaw",
-    "EevPulses",
-    "EevPosition",
-    "IndoorCoilTemp",
-    "IndoorCoilOutletTemp",
-    "IndoorCoilRaw",
-    "IndoorCoilOutletRaw",
-    "OutdoorCoilTemp",
-    "OutdoorCoilRaw",
-    "DischargeSuperheatRaw",
-    "ProtectionRaw",
-)
 
 # The fields of the internal setpoint reading (0x05).
 INTERNAL_SETPOINT_FIELDS: Final = ("InternalSetpoint", "InternalSetpointRaw")
@@ -396,26 +404,21 @@ class ResearchData:
             self.states[code] = "untested"
 
 
-# Converted fields, and the raw field each is derived from. A conversion can
-# fail while its segment arrives perfectly well - the coil and hot-gas
-# temperatures are only calibrated over part of the byte range (see
-# RacParser._coil_temp and RacParser._hot_gas_temp) - and
-# carrying the last convertible value forward would then freeze a stale
-# temperature on screen for as long as the unit stays out of range. Which is a
-# whole heating season, and it is exactly what a frozen reading must never look
-# like. So when the raw field arrived, its temperature is not carried: no value
-# is the honest answer. The same holds for humidity, where the sensorless
-# answer 30 converts to no value, and for counting a segment as an answer at
-# all: the raw field is set whenever the segment arrived.
-SERVICE_DATA_DERIVED_FROM = {
-    "HotStart": "HotStartRaw",
-    "IndoorHumidity": "IndoorHumidityRaw",
-    "InternalSetpoint": "InternalSetpointRaw",
-    "IndoorCoilTemp": "IndoorCoilRaw",
-    "IndoorCoilOutletTemp": "IndoorCoilOutletRaw",
-    "OutdoorCoilTemp": "OutdoorCoilRaw",
-    "HotGasTemp": "HotGasTempRaw",
-}
+# SERVICE_DATA_DERIVED_FROM (pywfrac) pairs each converted field with its raw
+# field. A conversion can fail while its segment arrives perfectly well - the
+# coil and hot-gas temperatures are only calibrated over part of the byte range
+# (see RacParser._coil_temp and RacParser._hot_gas_temp) - and carrying the
+# last convertible value forward would then freeze a stale temperature on
+# screen for as long as the unit stays out of range. Which is a whole heating
+# season, and it is exactly what a frozen reading must never look like. So when
+# the raw field arrived, its temperature is not carried: no value is the honest
+# answer. The same holds for humidity, where the sensorless answer 30 converts
+# to no value, and for counting a segment as an answer at all: the raw field is
+# set whenever the segment arrived.
+
+
+def _percent(rate: float | None) -> str:
+    return "n/a" if rate is None else f"{rate:.0%}"
 
 
 def service_data_unanswered_issue_id(entry_id: str) -> str:
@@ -620,18 +623,57 @@ class ServiceDataChannel:
         """Ask for this code at the next poll, whatever its interval says."""
         self._overdue.add(code)
 
+    def interval(self, code: int) -> timedelta:
+        """How often this unit is asked for the code, stretch included."""
+        return service_data_effective_interval(code, self._refusals.stretch(code))
+
+    def expiry(self, code: int) -> timedelta:
+        """How long this unit's last value for the code is carried."""
+        return service_data_expiry(code, self._refusals.stretch(code))
+
+    def stretch_summary(self) -> dict[str, dict[str, float | int | None]]:
+        """Per code: stretch factor, refusal rates and effective interval."""
+        return {
+            f"0x{code:02X}": {
+                "factor": info.factor,
+                "interval_seconds": self.interval(code).total_seconds(),
+                "rate_with": info.rate_with,
+                "rate_without": info.rate_without,
+                "requests": info.requests,
+            }
+            for code, info in self._refusals.stretch_summary().items()
+        }
+
     def _ratio(self, code: int, now: datetime) -> float:
         """How many of its intervals the code has waited; infinite if never read."""
         if code in self._overdue or code not in self._read:
             return float("inf")
-        return (now - self._read[code]) / service_data_interval(code)
+        return (now - self._read[code]) / self.interval(code)
 
     def _is_due(self, code: int, now: datetime) -> bool:
         if code in self._overdue or code not in self._read:
             return True
         return now - self._read[code] >= (
-            service_data_interval(code) - SERVICE_DATA_DUE_TOLERANCE
+            self.interval(code) - SERVICE_DATA_DUE_TOLERANCE
         )
+
+    def note_request(self, requested: Iterable[int], *, refused: bool) -> None:
+        """Record how a request fared, so a code the unit dislikes is asked less.
+
+        Debug-logs each change of a code's interval with the rates behind it.
+        """
+        for code in self._refusals.note_request(requested, refused=refused):
+            info = self._refusals.stretch_summary()[code]
+            _LOGGER.debug(
+                "[%s] operation-data code 0x%02X is now asked every %.0fs "
+                "(x%d): refused %s of requests with it, %s without",
+                self._device.device_name,
+                code,
+                self.interval(code).total_seconds(),
+                info.factor,
+                _percent(info.rate_with),
+                _percent(info.rate_without),
+            )
 
     def select(
         self,
@@ -856,17 +898,18 @@ class ServiceDataChannel:
                 continue
             source = SERVICE_DATA_DERIVED_FROM.get(name)
             if source is not None and getattr(new_airco, source) is not None:
-                # Segment arrived, value unusable - see SERVICE_DATA_DERIVED_FROM.
+                # Segment arrived, value unusable: the raw field is set while the
+                # converted one is not (SERVICE_DATA_DERIVED_FROM).
                 continue
             code = SERVICE_DATA_CODE_BY_FIELD[name]
             if not self._device.foreign_activity:
                 age = self._age_of(code, now)
-                if age is None or age > service_data_expiry(code):
+                if age is None or age > self.expiry(code):
                     # Nothing fresh for too long - leave the field unset so
                     # the entity reports unknown rather than a value that
                     # stopped being true.
                     if getattr(current, name) is not None:
-                        dropped.append(service_data_expiry(code))
+                        dropped.append(self.expiry(code))
                     continue
             setattr(new_airco, name, getattr(current, name))
         if dropped:
@@ -1007,6 +1050,11 @@ class ServiceDataChannel:
                     self.note_whether_anything_answered(answered_before)
                 if research_codes and self._device.airco is not None:
                     self._device.research_data.note_answer(self._device.airco)
+                # One record per request, after its segments were noted. A
+                # request answered on the retry counts once, as answered: the
+                # first attempt's refusal (HTTP-level, "too close to another
+                # request") says nothing about the codes in it.
+                self.note_request(service_data_codes, refused=False)
                 self.note_offset_survived()
                 self._note_request_answered(during_pause=during_pause)
                 # Notify, but deliberately not through async_set_updated_data():
@@ -1028,6 +1076,10 @@ class ServiceDataChannel:
                 if research_codes:
                     self._device.research_data.note_refused(research_codes)
                 self.note_refused(regular_codes)
+                # Only this refusal (result 11, the unit declining the content)
+                # is evidence against a code; a refusal for timing that
+                # survives the retry is not recorded.
+                self.note_request(service_data_codes, refused=True)
                 self._note_request_refused(during_pause=during_pause, unproven=unproven)
                 # Someone else may hold the write lock. Unlike a user command
                 # this is not worth contesting: give the cycle up immediately
