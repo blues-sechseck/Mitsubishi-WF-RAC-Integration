@@ -19,6 +19,7 @@ from . import MitsubishiWfRacConfigEntry
 from .const import DOMAIN
 from .coordinator import Device
 from .entity import WfRacEntity
+from .outdoor import OutdoorUnit, OutdoorUnitEntity, is_outdoor_unit_entry
 
 # Read-only as far as the device is concerned: the coordinator does the
 # polling, and nothing on this platform sends a request of its own.
@@ -31,6 +32,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up binary sensor entries."""
+
+    if is_outdoor_unit_entry(entry):
+        unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
+        async_add_entities([OutdoorUnitDefrostBinarySensor(unit)])
+        return
 
     device: Device = entry.runtime_data.device
 
@@ -221,3 +227,23 @@ class DefrostBinarySensor(WfRacEntity, BinarySensorEntity):
 
     def _update_state(self) -> None:
         self._attr_is_on = defrost_detected(self.coordinator.airco)
+
+
+class OutdoorUnitDefrostBinarySensor(OutdoorUnitEntity, BinarySensorEntity):
+    """Whether the shared outdoor unit is defrosting.
+
+    A defrost is the outdoor unit's, and every indoor unit that is heating
+    reports it; a unit that is off cannot tell. On as soon as one member says
+    so, unknown while none of them can judge.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "defrost"
+
+    def __init__(self, unit: OutdoorUnit) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(unit, "defrost")
+
+    def _update_state(self) -> None:
+        self._attr_is_on = self._unit.defrosting()

@@ -217,6 +217,50 @@ These three are deprecated (see [Deprecated](#deprecated)): they duplicate the c
 | Vertical Swing Direction *(deprecated)* | same as `swing_mode` above | |
 | Fan Speed *(deprecated)* | same as `fan_mode` above | |
 
+## Outdoor unit
+
+On a multi-split, several indoor units hang on one outdoor unit, and every one of them reports the
+outdoor unit's readings with the same value: three indoor units, three identical compressor
+frequencies. The module's API has no notion of an outdoor unit, so nothing detects this - you say
+which units belong together.
+
+**Settings** > **Devices & Services** > **Mitsubishi WF-RAC** > **Add entry** offers
+*Add an outdoor unit for indoor units already set up* as soon as an indoor unit exists that
+belongs to no outdoor unit yet. Pick a name and the indoor units; that adds one more device, with
+the indoor units' devices listed under it. A single-split can have one too, with its one indoor
+unit: nothing is saved there, the outdoor unit's readings just move to a device of their own. It connects to nothing itself, and the indoor units and their entities stay exactly as they
+are. **Reconfigure** on the outdoor unit changes which indoor units belong to it.
+
+| Entity | Description |
+|---|---|
+| Compressor Frequency, Operating Current, Hot Gas Temperature, Outdoor Coil Temperature *(diagnostic)* | The same readings the indoor units carry, once. |
+| Outdoor Temperature | Outdoor air temperature, with the "Outdoor Temp. Sensor Offset" of the indoor unit it is currently read from. |
+| Cool Hot Judge *(diagnostic)* | `cooling` or `heating`, taken from an indoor unit that is running. `unknown` while none is. |
+| Defrosting *(diagnostic)* | On as soon as one indoor unit reports a defrost. `unknown` while none of them is heating. |
+
+The readings come from one indoor unit at a time, chosen on every poll: one that can be asked for
+operation data right now is preferred over one that cannot (switched off in its options, paused,
+or standing down for the app), and among those a unit that is running over one that is off. The
+choice stays until another unit is strictly better, so the values do not hop between modules whose
+polls are a few seconds apart.
+
+The outdoor unit asks only that one indoor unit for these readings - one module instead of all,
+and each request takes that module's write access for a minute. The indoor units' own copies follow
+it: Compressor Frequency, Operating Current, Hot Gas Temperature and Outdoor Coil Temperature (and
+their raw values) are hidden and read their value through the outdoor unit instead of asking their
+own module, and Outdoor Temperature is hidden. Entity ids stay, so automations and dashboards that
+use them keep working; the value is the one the outdoor unit reads, a few seconds apart from the
+module's own. Cool Hot Judge and Defrosting stay on each indoor unit as they are: a unit that is off
+reports `unknown` there, which is what the multi-split blueprints look at. An entity you hid or
+disabled yourself is left alone, and when a unit leaves the outdoor unit, or the outdoor unit is
+deleted or disabled, its copies are shown again and ask their own module. Operation data has to be allowed on at least one of the
+indoor units (see [Options](#options)); with it off everywhere, only Outdoor Temperature, Cool Hot
+Judge and Defrosting have a value.
+
+Energy Usage stays on the indoor units: each counter carries the whole outdoor unit's consumption
+while its own unit runs (see Energy Usage Total), which makes it neither an indoor nor an outdoor
+reading. Silent operation stays there too for now.
+
 # Data updates
 
 The integration polls the WF-RAC module directly over the local network every 60 seconds — there

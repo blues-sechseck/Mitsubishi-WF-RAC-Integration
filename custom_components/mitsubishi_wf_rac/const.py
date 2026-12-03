@@ -178,6 +178,19 @@ SERVICE_SET_ENERGY_TOTAL = "set_energy_total"
 # own device's sensor.
 SIGNAL_SET_ENERGY_TOTAL = f"{DOMAIN}_set_energy_total"
 
+# A config entry is a WF-RAC module unless it says otherwise. The one other
+# kind is a shared outdoor unit (outdoor.py): it has no module of its own and
+# lists the entries of the indoor units that share it.
+CONF_ENTRY_TYPE = "entry_type"
+ENTRY_TYPE_OUTDOOR_UNIT = "outdoor_unit"
+CONF_MEMBERS = "members"
+# Sent with (entry_id, Device | None) when a module entry has finished setting
+# up or is about to unload, so outdoor units can attach to it or let go.
+SIGNAL_INDOOR_UNIT_CHANGED = f"{DOMAIN}_indoor_unit_changed"
+# Suffixed with an indoor unit's entry id; sent when it joins or leaves an
+# outdoor unit, so its copies of the outdoor unit's readings follow.
+SIGNAL_OUTDOOR_MEMBERSHIP = f"{DOMAIN}_outdoor_membership"
+
 SUPPORT_FLAGS = (
     ClimateEntityFeature.FAN_MODE
     | ClimateEntityFeature.SWING_MODE

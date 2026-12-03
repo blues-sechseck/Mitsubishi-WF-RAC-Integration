@@ -22,6 +22,7 @@ from homeassistant.const import (
     CONF_DEVICE_ID,
     CONF_FORCE_UPDATE,
     CONF_HOST,
+    CONF_NAME,
     CONF_PORT,
     UnitOfTemperature,
 )
@@ -37,11 +38,13 @@ from .const import (
     AC_CERT_FILENAME,
     CONF_AIRCO_ID,
     CONF_AVAILABILITY_RETRY_LIMIT,
+    CONF_ENTRY_TYPE,
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET,
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_FIRMWARE_UPDATE_CHECK,
     CONF_INDOOR_OFFSET,
+    CONF_MEMBERS,
     CONF_OPERATOR_ID,
     CONF_OUTDOOR_OFFSET,
     CONF_OVERSHOOT_COOL,
@@ -53,9 +56,11 @@ from .const import (
     CONF_TARGET_OFFSET_HEAT,
     DEFAULT_PORT,
     DOMAIN,
+    ENTRY_TYPE_OUTDOOR_UNIT,
     OVERSHOOT_MAX,
 )
 from .coordinator import AVAILABILITY_FAILURE_LIMIT_MIN
+from .outdoor import is_outdoor_unit_entry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,6 +69,10 @@ _LOGGER = logging.getLogger(__name__)
 SECTION_INDOOR_TEMPERATURE_SOURCE = "indoor_temperature_source"
 SECTION_SETPOINT_OFFSETS = "setpoint_offsets"
 SECTION_SENSOR_OFFSETS = "sensor_offsets"
+
+# A single-split has one indoor unit on its outdoor unit, and may still
+# want the outdoor unit's readings on a device of their own.
+OUTDOOR_UNIT_MIN_MEMBERS = 1
 
 
 class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -454,10 +463,142 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Create the options flow."""
         return WfRacOptionsFlowHandler()
 
+    @classmethod
+    @callback
+    def async_supports_options_flow(
+        cls, config_entry: config_entries.ConfigEntry
+    ) -> bool:
+        """Every option belongs to a module; an outdoor unit has none."""
+        return not is_outdoor_unit_entry(config_entry)
+
+    def _indoor_unit_options(
+        self, exclude_entry_id: str | None = None
+    ) -> list[selector.SelectOptionDict]:
+        """The module entries an outdoor unit can take as members.
+
+        One that already belongs to another outdoor unit is left out: an
+        indoor unit hangs on one outdoor unit.
+        """
+        taken: set[str] = set()
+        for entry in self._async_current_entries():
+            if is_outdoor_unit_entry(entry) and entry.entry_id != exclude_entry_id:
+                taken.update(entry.data.get(CONF_MEMBERS, ()))
+        return [
+            selector.SelectOptionDict(value=entry.entry_id, label=entry.title)
+            for entry in self._async_current_entries()
+            if not is_outdoor_unit_entry(entry) and entry.entry_id not in taken
+        ]
+
+    @staticmethod
+    def _members_selector(
+        options: list[selector.SelectOptionDict],
+    ) -> selector.SelectSelector:
+        return selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=options,
+                multiple=True,
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        )
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle adding device manually."""
+        """Handle adding by hand: a module, or an outdoor unit over modules.
+
+        The choice is only offered once there is an indoor unit an outdoor
+        unit could be added for. A first setup gets the form it always got.
+        """
+        if (
+            user_input is None
+            and len(self._indoor_unit_options()) >= OUTDOOR_UNIT_MIN_MEMBERS
+        ):
+            return self.async_show_menu(
+                step_id="user", menu_options=["airco", "outdoor_unit"]
+            )
+        return await self._async_step_airco("user", user_input)
+
+    async def async_step_airco(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle adding a module after the menu."""
+        return await self._async_step_airco("airco", user_input)
+
+    async def async_step_outdoor_unit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Group indoor units under the outdoor unit they share."""
+        options = self._indoor_unit_options()
+        if len(options) < OUTDOOR_UNIT_MIN_MEMBERS:
+            return self.async_abort(reason="not_enough_indoor_units")
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if len(user_input[CONF_MEMBERS]) < OUTDOOR_UNIT_MIN_MEMBERS:
+                errors[CONF_MEMBERS] = "too_few_members"
+            else:
+                return self.async_create_entry(
+                    title=user_input[CONF_NAME],
+                    data={
+                        CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
+                        CONF_MEMBERS: list(user_input[CONF_MEMBERS]),
+                    },
+                )
+
+        field = partial(self._field, user_input)
+        return self.async_show_form(
+            step_id="outdoor_unit",
+            data_schema=vol.Schema(  # type: ignore[arg-type]
+                {
+                    field(CONF_NAME, vol.Required, "Outdoor unit"): cv.string,
+                    field(CONF_MEMBERS, vol.Required): self._members_selector(options),
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_outdoor_unit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change which indoor units an outdoor unit groups."""
+        reconfigure_entry = self._get_reconfigure_entry()
+        options = self._indoor_unit_options(exclude_entry_id=reconfigure_entry.entry_id)
+        known = {option["value"] for option in options}
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if len(user_input[CONF_MEMBERS]) < OUTDOOR_UNIT_MIN_MEMBERS:
+                errors[CONF_MEMBERS] = "too_few_members"
+            else:
+                return self.async_update_reload_and_abort(
+                    reconfigure_entry,
+                    data={
+                        **reconfigure_entry.data,
+                        CONF_MEMBERS: list(user_input[CONF_MEMBERS]),
+                    },
+                )
+
+        # A member whose entry was deleted since is not offered again.
+        current = {
+            CONF_MEMBERS: [
+                member
+                for member in reconfigure_entry.data.get(CONF_MEMBERS, ())
+                if member in known
+            ]
+        }
+        field = partial(self._field, user_input or current)
+        return self.async_show_form(
+            step_id="reconfigure_outdoor_unit",
+            data_schema=vol.Schema(  # type: ignore[arg-type]
+                {field(CONF_MEMBERS, vol.Required): self._members_selector(options)}
+            ),
+            errors=errors,
+        )
+
+    async def _async_step_airco(
+        self, step_id: str, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show and handle the form that adds a module by address."""
 
         def build_schema() -> vol.Schema:
             field = partial(self._field, user_input)
@@ -470,7 +611,7 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         return await self._async_create_common(
-            step_id="user", build_schema=build_schema, user_input=user_input
+            step_id=step_id, build_schema=build_schema, user_input=user_input
         )
 
     async def async_step_reconfigure(
@@ -478,6 +619,8 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle changing an existing entry's connection details (host/port)."""
         reconfigure_entry = self._get_reconfigure_entry()
+        if is_outdoor_unit_entry(reconfigure_entry):
+            return await self.async_step_reconfigure_outdoor_unit(user_input)
         current = {
             CONF_HOST: reconfigure_entry.data[CONF_HOST],
             CONF_PORT: reconfigure_entry.data[CONF_PORT],
