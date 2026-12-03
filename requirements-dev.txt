@@ -12,4 +12,4 @@ homeassistant>=2026.4.0
 # newest homeassistant yet; it then takes the homeassistant this one pins.
 pytest-homeassistant-custom-component>=0.13.375
 mypy
-pywfrac==0.1.19
+pywfrac==0.1.20

@@ -59,6 +59,9 @@ async def async_get_config_entry_diagnostics(
         # Why operation data may be paused right now: the ladder step, when it
         # ends and how many requests in a row were refused.
         "service_data_breaker": device.service_data.breaker_state(),
+        # Codes the unit refuses more often than the rest, and how far each
+        # one's interval has been stretched because of it.
+        "service_data_stretch": device.service_data.stretch_summary(),
         "aircon": asdict(device.airco),
         # Kept across restarts: the raw frames around every detected defrost
         # and which signal fired, to check the detection against other units.

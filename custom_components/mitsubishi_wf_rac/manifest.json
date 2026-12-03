@@ -16,7 +16,7 @@
     "pywfrac"
   ],
   "requirements": [
-    "pywfrac==0.1.19"
+    "pywfrac==0.1.20"
   ],
   "version": "2026.12.1-beta1",
   "zeroconf": [
