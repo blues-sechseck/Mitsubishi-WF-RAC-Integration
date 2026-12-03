@@ -21,6 +21,7 @@ from pywfrac import (
     SERVICE_DATA_HOT_START,
     SERVICE_DATA_HUMIDITY,
     SERVICE_DATA_INDOOR_COIL_RAW,
+    SERVICE_DATA_INTERNAL_SETPOINT,
     SERVICE_DATA_REFUSALS_TO_SUSPEND,
     SERVICE_DATA_SILENT_OPERATION,
     Aircon,
@@ -112,7 +113,7 @@ def test_the_codes_left_out_of_a_full_request_lead_the_next(platform_device):
     channel = platform_device.service_data
     # None read yet. Defrost and hot start are held back by their conditions,
     # so they are not among the codes competing for the slots here.
-    held_back = {SERVICE_DATA_HOT_START}
+    held_back = {SERVICE_DATA_HOT_START, SERVICE_DATA_INTERNAL_SETPOINT}
     codes = [c for c in SERVICE_DATA_INTERVALS if c not in held_back]
     assert len(codes) == SERVICE_DATA_BUDGET + 1
     _prove(channel, *codes)
@@ -128,7 +129,7 @@ def test_the_codes_left_out_of_a_full_request_lead_the_next(platform_device):
 
 def test_with_ten_or_fewer_due_codes_everything_goes_sorted(platform_device):
     channel = platform_device.service_data
-    held_back = {SERVICE_DATA_HOT_START}
+    held_back = {SERVICE_DATA_HOT_START, SERVICE_DATA_INTERNAL_SETPOINT}
     codes = sorted(c for c in SERVICE_DATA_CODES if c not in held_back)[
         :SERVICE_DATA_BUDGET
     ]

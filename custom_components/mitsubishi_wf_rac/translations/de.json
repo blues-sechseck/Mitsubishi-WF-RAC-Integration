@@ -456,6 +456,9 @@
       "indoor_humidity": {
         "name": "Luftfeuchtigkeit"
       },
+      "setpoint_compensation": {
+        "name": "Sollwert-Korrektur"
+      },
       "research_data": {
         "name": "Forschungsdaten"
       },

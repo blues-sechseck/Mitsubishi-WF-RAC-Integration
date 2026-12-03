@@ -339,6 +339,9 @@
       "indoor_humidity": {
         "name": "Nem"
       },
+      "setpoint_compensation": {
+        "name": "Ayar noktası telafisi"
+      },
       "research_data": {
         "name": "Araştırma verileri"
       },

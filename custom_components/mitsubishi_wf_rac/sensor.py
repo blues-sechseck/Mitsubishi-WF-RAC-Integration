@@ -9,7 +9,11 @@ from decimal import Decimal
 import logging
 from typing import Any, Self
 
-from pywfrac import SERVICE_DATA_CODE_BY_FIELD, SERVICE_DATA_INDOOR_COIL_RAW
+from pywfrac import (
+    SERVICE_DATA_CODE_BY_FIELD,
+    SERVICE_DATA_INDOOR_COIL_RAW,
+    setpoint_compensation,
+)
 
 from homeassistant.components.climate.const import HVACMode
 from homeassistant.components.sensor import (
@@ -64,6 +68,7 @@ from .const import (
     ATTR_OUTDOOR_COIL_TEMP,
     ATTR_OUTSIDE_TEMPERATURE,
     ATTR_PROTECTION_RAW,
+    ATTR_SETPOINT_COMPENSATION,
     ATTR_TARGET_TEMPERATURE,
     ATTR_UPDATED_BY,
     CONF_AIRCO_ID,
@@ -162,6 +167,7 @@ async def async_setup_entry(
             ServiceDataSensor(device, ATTR_DISCHARGE_SUPERHEAT_RAW),
             ServiceDataSensor(device, ATTR_PROTECTION_RAW),
             ServiceDataSensor(device, ATTR_INDOOR_HUMIDITY),
+            ServiceDataSensor(device, ATTR_SETPOINT_COMPENSATION),
         ]
 
         if await is_prerelease_build(hass):
@@ -574,6 +580,7 @@ class ServiceDataSensor(WfRacEntity, SensorEntity):
         ATTR_DISCHARGE_SUPERHEAT_RAW: "DischargeSuperheatRaw",
         ATTR_PROTECTION_RAW: "ProtectionRaw",
         ATTR_INDOOR_HUMIDITY: "IndoorHumidity",
+        ATTR_SETPOINT_COMPENSATION: "InternalSetpoint",
     }
 
     def __init__(self, device: Device, custom_type: str) -> None:
@@ -613,6 +620,10 @@ class ServiceDataSensor(WfRacEntity, SensorEntity):
             self._attr_device_class = SensorDeviceClass.HUMIDITY
             self._attr_native_unit_of_measurement = PERCENTAGE
             self._attr_entity_category = None
+        elif custom_type == ATTR_SETPOINT_COMPENSATION:
+            # A difference between two temperatures, so no temperature device
+            # class: it would convert the offset as if it were an absolute value.
+            self._attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
         self._apply_state()
 
     @property
@@ -628,6 +639,9 @@ class ServiceDataSensor(WfRacEntity, SensorEntity):
         self._attr_native_value = None
 
     def _update_state(self) -> None:
+        if self._custom_type == ATTR_SETPOINT_COMPENSATION:
+            self._attr_native_value = setpoint_compensation(self.coordinator.airco)
+            return
         self._attr_native_value = getattr(
             self.coordinator.airco, self._FIELD_BY_TYPE[self._custom_type]
         )

@@ -456,6 +456,9 @@
       "indoor_humidity": {
         "name": "Drėgmė"
       },
+      "setpoint_compensation": {
+        "name": "Nustatytos temperatūros korekcija"
+      },
       "research_data": {
         "name": "Tyrimo duomenys"
       },

@@ -28,6 +28,7 @@ from custom_components.mitsubishi_wf_rac.const import (
     ATTR_OPERATING_CURRENT_RAW,
     ATTR_OUTDOOR_COIL_RAW,
     ATTR_PROTECTION_RAW,
+    ATTR_SETPOINT_COMPENSATION,
     DOMAIN,
     FAN_MODE_TRANSLATION,
     HOME_LEAVE_TEMP_HEAT,
@@ -38,7 +39,7 @@ from custom_components.mitsubishi_wf_rac.const import (
 )
 from homeassistant.components.climate.const import HVACAction, HVACMode
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -142,10 +143,20 @@ async def test_platform_entity_composition_and_metadata(hass, platform_device):
     assert humidity.device_class is SensorDeviceClass.HUMIDITY
     assert humidity.native_unit_of_measurement == PERCENTAGE
     assert humidity.state_class is SensorStateClass.MEASUREMENT
+    compensation = next(
+        entity
+        for entity in entities
+        if entity.unique_id == f"{DOMAIN}-airco-id-{ATTR_SETPOINT_COMPENSATION}-sensor"
+    )
+    assert details[compensation.unique_id] == (False, EntityCategory.DIAGNOSTIC)
+    assert compensation.device_class is None
+    assert compensation.native_unit_of_measurement == UnitOfTemperature.KELVIN
+    assert compensation.state_class is SensorStateClass.MEASUREMENT
     operation_data_sensors = [
         entity
         for entity in entities
-        if isinstance(entity, sensor.ServiceDataSensor) and entity is not humidity
+        if isinstance(entity, sensor.ServiceDataSensor)
+        and entity not in (humidity, compensation)
     ]
     assert len(operation_data_sensors) == 16
     assert all(
