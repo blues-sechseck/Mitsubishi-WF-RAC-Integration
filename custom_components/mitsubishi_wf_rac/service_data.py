@@ -25,8 +25,10 @@ from pywfrac import (
     SERVICE_DATA_CODE_BY_FIELD,
     SERVICE_DATA_CODES,
     SERVICE_DATA_COMPRESSOR_FREQ,
+    SERVICE_DATA_DERIVED_FROM,
     SERVICE_DATA_DISCHARGE_SUPERHEAT_RAW,
     SERVICE_DATA_EEV_PULSES,
+    SERVICE_DATA_FIELDS,
     SERVICE_DATA_HOT_GAS_TEMP,
     SERVICE_DATA_HOT_START,
     SERVICE_DATA_HUMIDITY,
@@ -270,33 +272,6 @@ def service_data_expiry(code: int, stretch: int = 1) -> timedelta:
     )
 
 
-# Fields fed exclusively by those segments.
-SERVICE_DATA_FIELDS = (
-    "HotStart",
-    "HotStartRaw",
-    "SilentOperation",
-    "IndoorHumidity",
-    "IndoorHumidityRaw",
-    "InternalSetpoint",
-    "InternalSetpointRaw",
-    "CompressorFrequency",
-    "CompressorFrequencyRaw",
-    "OperatingCurrent",
-    "OperatingCurrentRaw",
-    "HotGasTemp",
-    "HotGasTempRaw",
-    "EevPulses",
-    "EevPosition",
-    "IndoorCoilTemp",
-    "IndoorCoilOutletTemp",
-    "IndoorCoilRaw",
-    "IndoorCoilOutletRaw",
-    "OutdoorCoilTemp",
-    "OutdoorCoilRaw",
-    "DischargeSuperheatRaw",
-    "ProtectionRaw",
-)
-
 # The fields of the internal setpoint reading (0x05).
 INTERNAL_SETPOINT_FIELDS: Final = ("InternalSetpoint", "InternalSetpointRaw")
 
@@ -429,26 +404,17 @@ class ResearchData:
             self.states[code] = "untested"
 
 
-# Converted fields, and the raw field each is derived from. A conversion can
-# fail while its segment arrives perfectly well - the coil and hot-gas
-# temperatures are only calibrated over part of the byte range (see
-# RacParser._coil_temp and RacParser._hot_gas_temp) - and
-# carrying the last convertible value forward would then freeze a stale
-# temperature on screen for as long as the unit stays out of range. Which is a
-# whole heating season, and it is exactly what a frozen reading must never look
-# like. So when the raw field arrived, its temperature is not carried: no value
-# is the honest answer. The same holds for humidity, where the sensorless
-# answer 30 converts to no value, and for counting a segment as an answer at
-# all: the raw field is set whenever the segment arrived.
-SERVICE_DATA_DERIVED_FROM = {
-    "HotStart": "HotStartRaw",
-    "IndoorHumidity": "IndoorHumidityRaw",
-    "InternalSetpoint": "InternalSetpointRaw",
-    "IndoorCoilTemp": "IndoorCoilRaw",
-    "IndoorCoilOutletTemp": "IndoorCoilOutletRaw",
-    "OutdoorCoilTemp": "OutdoorCoilRaw",
-    "HotGasTemp": "HotGasTempRaw",
-}
+# SERVICE_DATA_DERIVED_FROM (pywfrac) pairs each converted field with its raw
+# field. A conversion can fail while its segment arrives perfectly well - the
+# coil and hot-gas temperatures are only calibrated over part of the byte range
+# (see RacParser._coil_temp and RacParser._hot_gas_temp) - and carrying the
+# last convertible value forward would then freeze a stale temperature on
+# screen for as long as the unit stays out of range. Which is a whole heating
+# season, and it is exactly what a frozen reading must never look like. So when
+# the raw field arrived, its temperature is not carried: no value is the honest
+# answer. The same holds for humidity, where the sensorless answer 30 converts
+# to no value, and for counting a segment as an answer at all: the raw field is
+# set whenever the segment arrived.
 
 
 def _percent(rate: float | None) -> str:
@@ -932,7 +898,8 @@ class ServiceDataChannel:
                 continue
             source = SERVICE_DATA_DERIVED_FROM.get(name)
             if source is not None and getattr(new_airco, source) is not None:
-                # Segment arrived, value unusable - see SERVICE_DATA_DERIVED_FROM.
+                # Segment arrived, value unusable: the raw field is set while the
+                # converted one is not (SERVICE_DATA_DERIVED_FROM).
                 continue
             code = SERVICE_DATA_CODE_BY_FIELD[name]
             if not self._device.foreign_activity:
