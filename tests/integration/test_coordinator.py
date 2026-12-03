@@ -2405,6 +2405,61 @@ async def test_service_data_request_is_retried_once_when_refused(device, monkeyp
     assert len(calls) == 2
 
 
+async def test_a_carrying_retry_is_built_from_a_fresh_read(device, monkeypatch):
+    """The retry is a full command on such a module, so it must not send back
+    the state read before the first attempt: a change at the remote in the
+    meantime would be undone.
+    """
+    _activate_service_data_contexts(device, monkeypatch)
+    _shorten_service_data_timing(monkeypatch)
+    _echo_mode(device)
+    device._api.get_aircon_stats.return_value = _stats_response(ON_COOL_PAYLOAD)
+    await device.update()
+    sent = []
+
+    async def _refuse_then_answer(airco_id, command, **_kwargs):
+        sent.append(base64.b64decode(command))
+        if len(sent) == 1:
+            # Somebody changes the fan speed at the remote during the delay.
+            device._api.get_aircon_stats.return_value = _stats_response(
+                FAN_SPEED_4_PAYLOAD
+            )
+            raise WfRacCommandError("HTTP 501: Not supported this command")
+        return await _echo_send_airco_command(airco_id, command)
+
+    device._api.send_airco_command = AsyncMock(side_effect=_refuse_then_answer)
+    device.maybe_request_service_data()
+    await asyncio.sleep(0.1)
+
+    assert len(sent) == 2
+    # Same request, so only the state it carries can tell the frames apart.
+    assert sent[0] != sent[1]
+
+
+@pytest.mark.parametrize("payload", ["unreadable", "off"])
+async def test_a_carrying_retry_is_dropped_without_a_usable_read(
+    device, monkeypatch, payload
+):
+    _activate_service_data_contexts(device, monkeypatch)
+    _shorten_service_data_timing(monkeypatch)
+    _echo_mode(device)
+    device._api.get_aircon_stats.return_value = _stats_response(ON_COOL_PAYLOAD)
+    await device.update()
+
+    async def _refuse(_airco_id, _command, **_kwargs):
+        if payload == "off":
+            device._api.get_aircon_stats.return_value = _stats_response(OFF_PAYLOAD)
+        else:
+            device._api.get_aircon_stats.side_effect = WfRacConnectionError("gone")
+        raise WfRacCommandError("HTTP 501: Not supported this command")
+
+    device._api.send_airco_command = AsyncMock(side_effect=_refuse)
+    device.maybe_request_service_data()
+    await asyncio.sleep(0.1)
+
+    device._api.send_airco_command.assert_awaited_once()
+
+
 async def test_service_data_request_gives_up_after_the_retry(
     device, monkeypatch, caplog
 ):

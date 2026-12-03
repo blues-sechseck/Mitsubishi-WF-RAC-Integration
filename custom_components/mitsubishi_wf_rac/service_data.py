@@ -1008,6 +1008,16 @@ class ServiceDataChannel:
                     self.widen_offset()
                     _LOGGER.debug("Service data request refused (%s); retrying", ex)
                     await asyncio.sleep(SERVICE_DATA_RETRY_DELAY.total_seconds())
+                    # A carrying frame writes the state it is built from, and
+                    # the read before the first attempt is a delay older now:
+                    # a change made at the unit in between would be undone.
+                    # A failed read, or a unit that went off, ends the cycle
+                    # like a lost connection does - the poll reports those.
+                    if self._device.status_request_carries_state and (
+                        not await self._device.async_read_before_echo()
+                        or not self._device.status_request_is_allowed()
+                    ):
+                        return
                     continue
                 self._note_request_refused(
                     during_pause=during_pause,
