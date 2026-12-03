@@ -5,8 +5,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from pywfrac import AccountManagementVersion, WfRacError, account_management_version
-from pywfrac.models.status import FirmwareInfo
+from pywfrac import (
+    AccountManagementVersion,
+    FirmwareInfo,
+    WfRacError,
+    account_management_version,
+)
 
 from homeassistant.helpers import issue_registry as ir
 
