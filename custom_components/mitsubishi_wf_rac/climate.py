@@ -1094,7 +1094,9 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
 
         if airco.Operation is False:
             self._attr_hvac_mode = HVACMode.OFF
-            self._attr_hvac_action = HVACAction.OFF
+            self._attr_hvac_action = (
+                HVACAction.DRYING if self._self_clean_running(airco) else HVACAction.OFF
+            )
         else:
             self._attr_hvac_action = self._determine_hvac_action(airco)
 
@@ -1103,6 +1105,19 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         # official app or the IR remote.
         if self.supported_features & ClimateEntityFeature.PRESET_MODE:
             self._attr_preset_mode = PRESET_AWAY if airco.Vacant else PRESET_NONE
+
+    @staticmethod
+    def _self_clean_running(airco: Aircon) -> bool:
+        """Whether a switched-off unit is drying its coil after a stop.
+
+        Models that list self-clean go on running for a while after being
+        switched off, to dry the indoor heat exchanger, and set a bit in the
+        status block while they do. The official app only reads that bit on
+        those models, so neither does this; on others it is never set.
+        """
+        return bool(
+            airco.Capabilities.self_clean_operation and airco.IsSelfCleanOperation
+        )
 
     def _determine_hvac_action(self, airco: Aircon) -> HVACAction | None:
         """Determine the current HVAC action from operation mode and state.
