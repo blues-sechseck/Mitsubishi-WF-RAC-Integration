@@ -173,6 +173,31 @@ async def test_commands_reach_the_module(
     assert _sent(mock_repository) == expected
 
 
+@pytest.mark.parametrize("aircon_fields", [{**model(1), "IsSelfCleanOperation": True}])
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        pytest.param(SERVICE_TURN_OFF, {}, id="turn_off"),
+        pytest.param(
+            SERVICE_SET_HVAC_MODE, {ATTR_HVAC_MODE: HVACMode.OFF}, id="hvac_mode_off"
+        ),
+    ],
+)
+@pytest.mark.usefixtures("init_integration")
+async def test_off_during_the_self_clean_run_cancels_it(
+    hass: HomeAssistant,
+    mock_repository: MagicMock,
+    service: str,
+    data: dict[str, Any],
+) -> None:
+    """Off again while drying is what ends the run in the official app."""
+    await _call(hass, service, data)
+
+    sent = _sent(mock_repository)
+    assert sent[AirconCommands.Operation] is False
+    assert sent[AirconCommands.IsSelfCleanReset] is True
+
+
 @pytest.mark.usefixtures("init_integration")
 async def test_the_answer_to_a_command_reaches_the_state(
     hass: HomeAssistant,
