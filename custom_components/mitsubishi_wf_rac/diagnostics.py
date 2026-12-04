@@ -29,6 +29,9 @@ async def async_get_config_entry_diagnostics(
         "device": {
             "available": device.last_update_success,
             "connection_method": device.connection_method,
+            # Branch and MCU too: version numbers only compare within one
+            # branch, and the wireless number alone does not name it.
+            "firmware": device.firmware,
             "wireless_firmware_version": device.wireless_firmware_version,
             "latest_wireless_firmware_version": (
                 device.latest_wireless_firmware_version

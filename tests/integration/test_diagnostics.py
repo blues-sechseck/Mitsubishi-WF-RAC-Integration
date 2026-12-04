@@ -85,6 +85,8 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
     assert diagnostics["device"] == {
         "available": True,
         "connection_method": "https",
+        # Filled by a poll; this device was set up without one.
+        "firmware": "",
         "wireless_firmware_version": "105",
         "latest_wireless_firmware_version": "106",
         "firmware_update_available": True,
