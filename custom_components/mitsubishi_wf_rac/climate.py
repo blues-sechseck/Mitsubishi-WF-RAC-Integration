@@ -836,7 +836,21 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set new target hvac mode."""
-        await self._queue_with_half_step(self._hvac_mode_params(hvac_mode), hvac_mode)
+        params = self._hvac_mode_params(hvac_mode)
+        if hvac_mode == HVACMode.OFF:
+            params = {**params, **self._cancel_self_clean()}
+        await self._queue_with_half_step(params, hvac_mode)
+
+    def _cancel_self_clean(self) -> dict[AirconCommands, Any]:
+        """The cancel bit, if the unit is drying its coil after a stop.
+
+        Switching off a unit that is already off and running its self-clean
+        ends the run: the official app sends this bit when its off button is
+        pressed again while it shows the cleaning, and nothing else.
+        """
+        if self._self_clean_running(self.coordinator.airco):
+            return {AirconCommands.IsSelfCleanReset: True}
+        return {}
 
     async def async_set_swing_mode(self, swing_mode: str) -> None:
         """Set new target swing operation."""
@@ -916,8 +930,10 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         self._set_external_temperature_override(temperature)
 
     async def async_turn_off(self) -> None:
-        """Turn the entity off."""
-        await self.coordinator.async_queue_command({AirconCommands.Operation: False})
+        """Turn the entity off, ending a self-clean run if one is going."""
+        await self.coordinator.async_queue_command(
+            {AirconCommands.Operation: False, **self._cancel_self_clean()}
+        )
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         """Enter or leave the unit's Home Leave mode.
