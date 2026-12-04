@@ -1302,6 +1302,11 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         return self.home_leave.heat_setpoint
 
     @property
+    def firmware(self) -> str:
+        """Firmware branch, MCU and wireless version, as the device page shows them."""
+        return self._firmware
+
+    @property
     def connection_method(self) -> str | None:
         """Return the discovered/persisted communication method (http/https), if known."""
         return self._api.method

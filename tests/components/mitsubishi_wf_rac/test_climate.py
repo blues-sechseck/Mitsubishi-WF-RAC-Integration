@@ -517,6 +517,21 @@ async def test_commands_issued_together_become_one_command(
             id="defrost-while-cooling",
         ),
         pytest.param({}, HVACAction.OFF, id="off"),
+        pytest.param(
+            {**model(1), "IsSelfCleanOperation": True},
+            HVACAction.DRYING,
+            id="self-clean-after-stop",
+        ),
+        pytest.param(
+            {**model(0), "IsSelfCleanOperation": True},
+            HVACAction.OFF,
+            id="self-clean-bit-on-a-model-without-it",
+        ),
+        pytest.param(
+            {**model(1), "IsSelfCleanOperation": False},
+            HVACAction.OFF,
+            id="self-clean-over",
+        ),
     ],
 )
 @pytest.mark.usefixtures("init_integration")
