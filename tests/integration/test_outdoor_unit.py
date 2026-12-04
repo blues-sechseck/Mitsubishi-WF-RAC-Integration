@@ -69,7 +69,6 @@ async def member(hass: HomeAssistant) -> AsyncIterator[MemberFactory]:
             "device-id",
             "operator-id",
             airco_id,
-            swing_selects_enabled_default=True,
         )
         device._api = AsyncMock()
         device._api.get_aircon_stats.return_value = {
