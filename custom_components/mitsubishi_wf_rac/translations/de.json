@@ -524,6 +524,9 @@
       "compressor": {
         "name": "Kompressoranforderung"
       },
+      "waiting_for_outdoor_unit": {
+        "name": "Wartet auf Außengerät"
+      },
       "external_control": {
         "name": "Externe Steuerung"
       },

@@ -12,14 +12,21 @@ from homeassistant.components.binary_sensor import (  # type: ignore[attr-define
     BinarySensorEntity,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MitsubishiWfRacConfigEntry
 from .const import DOMAIN
 from .coordinator import Device
 from .entity import WfRacEntity
-from .outdoor import OutdoorUnit, OutdoorUnitEntity, is_outdoor_unit_entry
+from .outdoor import (
+    OutdoorUnit,
+    OutdoorUnitEntity,
+    is_outdoor_unit_entry,
+    membership_signal,
+    waiting_for_outdoor_unit,
+)
 
 # Read-only as far as the device is concerned: the coordinator does the
 # polling, and nothing on this platform sends a request of its own.
@@ -49,6 +56,7 @@ async def async_setup_entry(
     if not device.reduced_status_block:
         entities += [
             CompressorBinarySensor(device),
+            WaitingForOutdoorUnitBinarySensor(device),
             ExternalTemperatureActiveBinarySensor(device),
             DefrostBinarySensor(device),
         ]
@@ -117,6 +125,69 @@ class CompressorBinarySensor(WfRacEntity, BinarySensorEntity):
 
     def _update_state(self) -> None:
         self._attr_is_on = self.coordinator.airco.CompressorRunning
+
+
+class WaitingForOutdoorUnitBinarySensor(WfRacEntity, BinarySensorEntity):
+    """On while the shared outdoor unit runs the other way for a sibling.
+
+    A multi-split serves one direction at a time. A unit set to the other
+    direction is powered on but held back - its compressor-demand bit is off
+    while the outdoor unit runs the opposite way (see waiting_for_outdoor_unit).
+    Off without a conflict, and unavailable on a unit that belongs to no
+    outdoor unit, where there is no shared direction to wait on. Disabled by
+    default: it only ever does anything on a multi-split.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "waiting_for_outdoor_unit"
+
+    def __init__(self, device: Device) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(device)
+        self._attr_unique_id = (
+            f"{DOMAIN}-{device.airco_id_lower}-waiting-for-outdoor-unit"
+        )
+        self._unit_unsub: CALLBACK_TYPE | None = None
+        self._apply_state()
+
+    @property
+    def available(self) -> bool:
+        """Only an indoor unit that belongs to an outdoor unit can tell."""
+        return super().available and self.coordinator.outdoor_unit is not None
+
+    async def async_added_to_hass(self) -> None:
+        """Re-read when a sibling changes the outdoor unit's direction."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                membership_signal(self.coordinator.entry_id),
+                self._async_follow_outdoor_unit,
+            )
+        )
+        self.async_on_remove(self._stop_following)
+        if self.coordinator.outdoor_unit is not None:
+            self._async_follow_outdoor_unit()
+
+    @callback
+    def _async_follow_outdoor_unit(self) -> None:
+        self._stop_following()
+        if (unit := self.coordinator.outdoor_unit) is not None:
+            self._unit_unsub = unit.async_add_listener(self._handle_coordinator_update)
+        self._handle_coordinator_update()
+
+    @callback
+    def _stop_following(self) -> None:
+        if self._unit_unsub is not None:
+            self._unit_unsub()
+            self._unit_unsub = None
+
+    def _mark_state_unknown(self) -> None:
+        self._attr_is_on = None
+
+    def _update_state(self) -> None:
+        self._attr_is_on = waiting_for_outdoor_unit(self.coordinator)
 
 
 class ExternalControlBinarySensor(WfRacEntity, BinarySensorEntity):

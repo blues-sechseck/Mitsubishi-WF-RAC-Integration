@@ -529,6 +529,9 @@
       "compressor": {
         "name": "Compressor demand"
       },
+      "waiting_for_outdoor_unit": {
+        "name": "Waiting for outdoor unit"
+      },
       "external_control": {
         "name": "External control"
       },
