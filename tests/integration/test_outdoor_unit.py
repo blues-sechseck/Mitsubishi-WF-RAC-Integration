@@ -30,6 +30,7 @@ from custom_components.mitsubishi_wf_rac.outdoor import (
     OutdoorUnit,
     notify_indoor_unit_changed,
     outdoor_unit_identifier,
+    waiting_for_outdoor_unit,
 )
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
@@ -189,9 +190,12 @@ async def test_codes_are_requested_from_the_source_only(
     assert FREQUENCY in second._subscribed_service_data_codes()
 
 
-async def test_a_reading_the_source_lacks_comes_from_another_member(
+async def test_a_reading_the_source_lacks_is_unknown_not_another_members(
     hass: HomeAssistant, member: MemberFactory
 ):
+    """No fallback to a member that is not the source: its operation data is
+    not being refreshed, so it could be minutes old. A reading the source has
+    not answered is unknown, not borrowed from a sibling."""
     first_entry, first = await member("Bedroom", "on_heat")
     second_entry, second = await member("Bathroom", "on_heat")
     outdoor = await _outdoor(hass, first_entry, second_entry)
@@ -201,7 +205,7 @@ async def test_a_reading_the_source_lacks_comes_from_another_member(
 
     assert _unit(outdoor).source is first
     assert first.airco.HotGasTemp is None
-    assert _state(hass, outdoor, "sensor", "hot_gas_temp") == "41.5"
+    assert _state(hass, outdoor, "sensor", "hot_gas_temp") == STATE_UNKNOWN
 
 
 async def test_cool_heat_status_is_taken_from_a_running_member(
@@ -219,6 +223,63 @@ async def test_cool_heat_status_is_taken_from_a_running_member(
     _report(on, Operation=False)
     await hass.async_block_till_done()
     assert _state(hass, outdoor, "sensor", "cool_hot_judge") == STATE_UNKNOWN
+
+
+async def test_cool_heat_status_prefers_a_member_with_compressor_demand(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """In a mode conflict the losing member is on too, but the compressor is
+    not running for it; the member with demand names the real direction."""
+    waiting_entry, waiting = await member("Bedroom", "on_cool")
+    served_entry, served = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, waiting_entry, served_entry)
+    # The source (picked first) is the one that would mislead the old logic.
+    assert _unit(outdoor).source is waiting
+
+    _report(waiting, Operation=True, CoolHotJudge=False, CompressorRunning=False)
+    _report(served, Operation=True, CoolHotJudge=True, CompressorRunning=True)
+    await hass.async_block_till_done()
+
+    assert _state(hass, outdoor, "sensor", "cool_hot_judge") == "heating"
+
+
+async def test_waiting_for_outdoor_unit_flags_the_blocked_member(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """On and set to the direction the outdoor unit is not running in."""
+    blocked_entry, blocked = await member("Bedroom", "on_cool")
+    served_entry, served = await member("Bathroom", "on_heat")
+    await _outdoor(hass, blocked_entry, served_entry)
+
+    _report(served, Operation=True, CoolHotJudge=True, CompressorRunning=True)
+    _report(blocked, Operation=True, CoolHotJudge=False, CompressorRunning=False)
+    await hass.async_block_till_done()
+
+    assert waiting_for_outdoor_unit(served) is False
+    assert waiting_for_outdoor_unit(blocked) is True
+
+
+async def test_a_satisfied_member_in_the_running_direction_is_not_waiting(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Demand off but the same direction the outdoor unit runs: just idle."""
+    idle_entry, idle = await member("Bedroom", "on_heat")
+    served_entry, served = await member("Bathroom", "on_heat")
+    await _outdoor(hass, idle_entry, served_entry)
+
+    _report(served, Operation=True, CoolHotJudge=True, CompressorRunning=True)
+    _report(idle, Operation=True, CoolHotJudge=True, CompressorRunning=False)
+    await hass.async_block_till_done()
+
+    assert waiting_for_outdoor_unit(idle) is False
+
+
+async def test_not_waiting_without_an_outdoor_unit(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """A unit that belongs to no outdoor unit has no direction to wait on."""
+    _entry, device = await member("Bedroom", "on_cool")
+    assert waiting_for_outdoor_unit(device) is None
 
 
 async def test_outdoor_temperature_needs_no_operation_data(

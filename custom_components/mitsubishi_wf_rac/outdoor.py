@@ -30,7 +30,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from pywfrac import defrost_detected
+from pywfrac import Aircon, defrost_detected
 
 from homeassistant.components.climate.const import HVACMode
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -99,6 +99,49 @@ HIDDEN_SENSOR_TYPES = (*MIRRORED_SENSOR_TYPES, ATTR_OUTSIDE_TEMPERATURE)
 def membership_signal(entry_id: str) -> str:
     """Dispatcher signal an indoor unit's copies listen to."""
     return f"{SIGNAL_OUTDOOR_MEMBERSHIP}_{entry_id}"
+
+
+def _wanted_direction(airco: Aircon) -> str | None:
+    """The direction this unit is set to run, matching cool_hot_judge's words.
+
+    Taken from the user-set mode, which the outdoor unit cannot override:
+    heat heats, cool and dry cool. Auto has no fixed direction, so the unit's
+    own pick is read back (CoolHotJudge, true meaning heating). Fan only, and
+    anything that names no direction, return None.
+    """
+    mode = airco.OperationMode
+    if mode == HVAC_TRANSLATION[HVACMode.HEAT]:
+        return "heating"
+    if mode in (HVAC_TRANSLATION[HVACMode.COOL], HVAC_TRANSLATION[HVACMode.DRY]):
+        return "cooling"
+    if mode == HVAC_TRANSLATION[HVACMode.AUTO]:
+        return "heating" if airco.CoolHotJudge else "cooling"
+    return None
+
+
+def waiting_for_outdoor_unit(device: Device) -> bool | None:
+    """Whether the shared outdoor unit is running the other way for a sibling.
+
+    On a multi-split the compressor serves one direction at a time. A unit set
+    to the other direction is powered on but held back: its compressor-demand
+    bit is off (it is not the one being served) while the outdoor unit runs the
+    opposite way. Unknown without an outdoor unit to compare against; false
+    when this unit is off, only moving air, being served, or set to the
+    direction the outdoor unit is already running.
+    """
+    unit = device.outdoor_unit
+    if unit is None:
+        return None
+    airco = device.airco
+    if airco is None or not airco.Operation or airco.CompressorRunning:
+        return False
+    wanted = _wanted_direction(airco)
+    if wanted is None:
+        return False
+    outdoor = unit.cool_hot_judge()
+    if outdoor is None:
+        return False
+    return wanted != outdoor
 
 
 def _owner(hass: HomeAssistant, entry_id: str) -> ConfigEntry | None:
@@ -432,11 +475,18 @@ class OutdoorUnit:
     # -- readings ----------------------------------------------------------
 
     def value(self, field: str) -> Any:
-        """An operation-data field, from the source or the next member with it."""
-        for device in self._ranked():
-            if (value := getattr(device.airco, field, None)) is not None:
-                return value
-        return None
+        """An operation-data field from the source, or unknown if it has none.
+
+        No fallback to another member: operation data is only requested from
+        the source, so a reading another member happens to carry can be minutes
+        old, and showing that as the outdoor unit's current value would be
+        wrong. When the source has not answered this code yet, unknown is the
+        honest answer.
+        """
+        source = self._source
+        if source is None or source.airco is None:
+            return None
+        return getattr(source.airco, field, None)
 
     def outdoor_temperature(self) -> float | None:
         """Outdoor air temperature, with the offset of the member it is from."""
@@ -447,19 +497,30 @@ class OutdoorUnit:
         return None
 
     def cool_hot_judge(self) -> str | None:
-        """What the compressor is doing, as told by a member that is running.
+        """What the compressor is doing, told by a member it is serving.
 
-        A unit that is off or only moving air does not say (see the indoor
-        units' own sensor), so the first one that does is asked.
+        Compressor demand (content[9] & 0x02), not just being powered on: in a
+        mode conflict a member in the losing direction is on too, but it is not
+        the one the shared compressor runs for, so it would name the direction
+        the outdoor unit is not running in. A member with demand is one the
+        outdoor unit is serving, so it is preferred. With none demanding - the
+        compressor idle - a running member still gives the last direction
+        rather than flapping to unknown. A unit that is off or only moving air
+        does not say (see the indoor units' own sensor).
         """
+        fallback: str | None = None
         for device in self._ranked():
             airco = device.airco
             if not airco.Operation:
                 continue
             if airco.OperationMode == HVAC_TRANSLATION[HVACMode.FAN_ONLY]:
                 continue
-            return "heating" if airco.CoolHotJudge else "cooling"
-        return None
+            direction = "heating" if airco.CoolHotJudge else "cooling"
+            if airco.CompressorRunning:
+                return direction
+            if fallback is None:
+                fallback = direction
+        return fallback
 
     def defrosting(self) -> bool | None:
         """Whether any member sees a defrost; unknown if none can tell."""
