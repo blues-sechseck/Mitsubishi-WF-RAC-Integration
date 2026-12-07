@@ -65,6 +65,9 @@ from .foreign_writers import (
 )
 from .home_leave import HomeLeaveMode
 from .service_data import (
+    REQUEST_CARRIER,
+    REQUEST_FULL,
+    REQUEST_PROBE,
     RESEARCH_CONTEXT,
     SERVICE_DATA_DEPENDS_ON,
     SERVICE_DATA_PIGGYBACK_CODES,
@@ -697,15 +700,20 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             # the write lock for another 60s and is worth far less than
             # leaving the unit controllable from whatever is using it.
             return
-        paused = self.service_data.paused
-        if paused and not self.external_temperature.needs_frame:
+        if self.service_data.locked_out:
+            kind = REQUEST_CARRIER
+        elif self.service_data.probing:
+            kind = REQUEST_PROBE
+        else:
+            kind = REQUEST_FULL
+        if kind == REQUEST_CARRIER and not self.external_temperature.needs_frame:
             return
         if not self.service_data.due():
             return
         research_codes: tuple[int, ...] = ()
-        if paused:
-            # Only the segment the override rides on: any other code would
-            # renew the write lock of a unit that is refusing them.
+        if kind != REQUEST_FULL:
+            # Only the segment the override rides on: the smallest request
+            # that still shows whether the unit answers again.
             regular_codes: tuple[int, ...] = (SERVICE_DATA_INDOOR_COIL_RAW,)
         else:
             regular_codes = self.service_data.select(
@@ -716,7 +724,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # Research fills the slots the regular codes leave free. Its untested
         # codes go out only when nothing else in the request is unproven, so a
         # refusal has one suspect.
-        if research and not paused:
+        if research and kind == REQUEST_FULL:
             research_codes = self.research_data.request_codes(
                 SERVICE_DATA_BUDGET - len(regular_codes),
                 allow_untested=not self.service_data.has_unproven(regular_codes),
@@ -734,7 +742,9 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # instead of waiting for them.
         self.service_data.adopt_task(
             self.hass.async_create_background_task(
-                self.service_data.async_request(service_data_codes, research_codes),
+                self.service_data.async_request(
+                    service_data_codes, research_codes, kind
+                ),
                 name=f"{DOMAIN} service data request {self._airco_id}",
             )
         )

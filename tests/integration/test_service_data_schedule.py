@@ -444,10 +444,10 @@ def test_an_answer_lifts_a_suspension(platform_device):
 # --- per-code expiry ---------------------------------------------------------
 
 
-def test_the_expiry_is_three_intervals_of_the_code_plus_the_short_pauses():
-    assert service_data_expiry(FAST) == timedelta(seconds=450)
-    assert service_data_expiry(MEDIUM) == timedelta(seconds=630)
-    assert service_data_expiry(SLOW) == timedelta(seconds=1170)
+def test_the_expiry_is_three_intervals_of_the_code_plus_the_refusal_hold():
+    assert service_data_expiry(FAST) == timedelta(seconds=480)
+    assert service_data_expiry(MEDIUM) == timedelta(seconds=660)
+    assert service_data_expiry(SLOW) == timedelta(seconds=1200)
     assert service_data_expiry(0x20) == service_data_module.SERVICE_DATA_MAX_AGE
 
 
@@ -466,7 +466,7 @@ async def test_a_slow_code_survives_the_age_that_expires_a_fast_one(platform_dev
     assert new_airco.DischargeSuperheatRaw == 12
 
 
-async def test_a_slow_code_expires_after_three_of_its_own_intervals_and_the_pauses(
+async def test_a_slow_code_expires_after_three_of_its_own_intervals_and_the_hold(
     platform_device,
 ):
     channel = platform_device.service_data
@@ -626,105 +626,187 @@ def breaker(platform_device, monkeypatch, requests, clock):
     return platform_device.service_data
 
 
-def _pause_left(channel) -> timedelta:
-    return channel._paused_until - dt_util.utcnow()
+def _issue(platform_device):
+    return ir.async_get(platform_device.hass).async_get_issue(
+        DOMAIN, service_data_refused_issue_id(platform_device.entry_id)
+    )
 
 
-async def test_refusals_back_off_three_short_pauses_then_fifteen_sixty_minutes(
-    breaker, requests, clock
+async def test_a_refused_full_request_is_followed_by_a_probe_at_the_normal_cadence(
+    breaker, platform_device, requests
 ):
+    """Without an external temperature source nothing else would send a frame
+    after a refusal; the probe is what finds out the unit answers again."""
+    assert not platform_device.external_temperature.needs_frame
     requests.refuse.add(FAST)
-
-    for _ in range(3):
-        assert len(await requests(1)) == 1
-        assert _pause_left(breaker) == timedelta(seconds=90)
-        clock.tick(timedelta(seconds=91))
-    await requests(1)
-    assert _pause_left(breaker) == timedelta(minutes=15)
-    clock.tick(timedelta(minutes=15, seconds=1))
-    await requests(1)
-    assert _pause_left(breaker) == timedelta(minutes=60)
-    clock.tick(timedelta(minutes=60, seconds=1))
-    await requests(1)
-    assert _pause_left(breaker) == timedelta(minutes=60)
-    assert breaker.breaker_state()["consecutive_refusals"] == 6
-    assert breaker.breaker_state()["pause_level"] == 5
-
-
-async def test_one_refusal_does_not_let_a_value_expire_before_the_next_answer(
-    breaker, platform_device, requests, clock
-):
-    """A unit that refuses once and answers again must not show gaps meanwhile."""
-    platform_device._airco.CompressorFrequency = 40.0
-    platform_device._airco.HotGasTemp = 50.0
-    _read_ago(breaker, FAST, 0)
-    _read_ago(breaker, service_data_module.SERVICE_DATA_HOT_GAS_TEMP, 0)
-    requests.refuse.add(FAST)
-    await requests(1)
-    requests.refuse.clear()
-
-    clock.tick(timedelta(seconds=91))
-    new_airco = Aircon()
-    breaker.carry_forward(new_airco)
-    assert new_airco.CompressorFrequency == 40.0
-    assert new_airco.HotGasTemp == 50.0
-    assert not breaker._expired
 
     assert await requests(1) == [(FAST, SERVICE_DATA_INDOOR_COIL_RAW)]
-    new_airco = Aircon()
-    breaker.carry_forward(new_airco)
-    assert new_airco.HotGasTemp == 50.0
-    assert not breaker._expired
-
-
-async def test_a_short_cluster_of_refusals_keeps_the_readings(
-    breaker, platform_device, requests, clock
-):
-    """Two refusals a pause apart, as some units do, must not blank sensors."""
-    platform_device._airco.CompressorFrequency = 40.0
-    _read_ago(breaker, FAST, 61)
-    requests.refuse.add(FAST)
-    for _ in range(2):
-        await requests(1)
-        assert _pause_left(breaker) == timedelta(seconds=90)
-        clock.tick(timedelta(seconds=91))
-    requests.refuse.clear()
-
-    new_airco = Aircon()
-    breaker.carry_forward(new_airco)
-    assert new_airco.CompressorFrequency == 40.0
-    assert not breaker._expired
-
-
-async def test_an_answer_resets_the_ladder(breaker, requests, clock):
-    requests.refuse.add(FAST)
-    for _ in range(4):
-        await requests(1)
-        clock.tick(timedelta(seconds=91))
-    assert _pause_left(breaker) > timedelta(minutes=13)
-
-    requests.refuse.clear()
-    clock.tick(timedelta(minutes=15, seconds=1))
-    await requests(1)
-    requests.refuse.add(FAST)
-    clock.tick(timedelta(minutes=3))
-    await requests(1)
-
-    assert _pause_left(breaker) == timedelta(seconds=90)
+    assert breaker.probing
+    assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
     assert breaker.breaker_state()["consecutive_refusals"] == 1
 
 
-async def test_no_data_code_goes_out_during_a_pause(breaker, requests, clock):
+async def test_an_answered_probe_is_followed_by_the_full_request(breaker, requests):
+    """The streak survives the probe: only an answered full request clears it,
+    or a unit refusing every full request would never be locked out."""
     requests.refuse.add(FAST)
     await requests(1)
-    requests.refuse.clear()
 
+    assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
+    assert not breaker.probing
+    assert breaker.breaker_state()["consecutive_refusals"] == 1
+    assert breaker.breaker_state()["probe_refusals"] == 0
+
+    requests.refuse.clear()
+    assert await requests(1) == [(FAST, SERVICE_DATA_INDOOR_COIL_RAW)]
+    assert breaker.breaker_state()["consecutive_refusals"] == 0
+    assert not breaker.probing
+
+
+async def test_a_unit_that_answers_probes_but_refuses_full_requests_is_locked_out(
+    breaker, platform_device, requests
+):
+    """Probes alone must not keep the unit busy forever with requests that are
+    turned down every time."""
+    requests.refuse.add(FAST)
+
+    for _ in range(service_data_module.SERVICE_DATA_LOCKOUT_REFUSALS - 1):
+        assert await requests(1) == [(FAST, SERVICE_DATA_INDOOR_COIL_RAW)]
+        assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
+        assert not breaker.locked_out
+        assert _issue(platform_device) is None
+    await requests(1)
+
+    assert breaker.locked_out
+    assert _issue(platform_device) is not None
+    assert await requests(2) == [(), ()]
+
+
+async def test_thirty_refused_probes_lock_the_unit_out_until_the_hour_is_up(
+    breaker, platform_device, requests, clock
+):
+    """A unit that refuses even the minimal request is left alone for an hour,
+    then asked with the full request again; an answer clears the repair."""
+    requests.refuse.update({FAST, SERVICE_DATA_INDOOR_COIL_RAW})
+    await requests(1)
+    for _ in range(service_data_module.SERVICE_DATA_LOCKOUT_PROBES - 1):
+        assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
+        assert not breaker.locked_out
+        assert _issue(platform_device) is None
+    await requests(1)
+
+    assert breaker.locked_out
+    issue = _issue(platform_device)
+    assert issue is not None
+    assert issue.is_fixable
+    assert issue.translation_key == "service_data_refused"
+    assert issue.data == {"entry_id": platform_device.entry_id}
     assert await requests(3) == [(), (), ()]
-    clock.tick(timedelta(seconds=91))
+
+    requests.refuse.clear()
+    clock.tick(timedelta(minutes=60, seconds=1))
+    assert not breaker.locked_out
+    assert await requests(1) == [(FAST, SERVICE_DATA_INDOOR_COIL_RAW)]
+    assert _issue(platform_device) is None
+    assert breaker.breaker_state()["locked_until"] is None
+    assert breaker.breaker_state()["consecutive_refusals"] == 0
+
+
+async def test_a_refused_request_after_the_lockout_locks_out_again_quietly(
+    breaker, platform_device, requests, clock, caplog
+):
+    """The user is told once; a lock-out that merely continues is not news."""
+    requests.refuse.update({FAST, SERVICE_DATA_INDOOR_COIL_RAW})
+    await requests(1)
+    await requests(service_data_module.SERVICE_DATA_LOCKOUT_PROBES)
+    assert breaker.locked_out
+    caplog.clear()
+
+    clock.tick(timedelta(minutes=60, seconds=1))
     assert await requests(1) == [(FAST, SERVICE_DATA_INDOOR_COIL_RAW)]
 
+    assert breaker.locked_out
+    assert breaker._locked_until - dt_util.utcnow() == timedelta(minutes=60)
+    assert "asked only once an hour" not in caplog.text
+    assert await requests(1) == [()]
 
-async def test_refusals_before_the_first_answer_do_not_pause(
+
+async def test_the_carrier_alone_goes_out_during_a_lockout_and_ends_nothing(
+    armed, breaker, platform_device, requests, clock
+):
+    """The override keeps its carrier, but an answer to it says nothing about
+    the full request."""
+    requests.refuse.add(FAST)
+    for _ in range(service_data_module.SERVICE_DATA_LOCKOUT_REFUSALS):
+        await requests(1)
+        await requests(1)
+    assert breaker.locked_out
+    requests.refuse.clear()
+
+    assert await requests(3) == [(SERVICE_DATA_INDOOR_COIL_RAW,)] * 3
+    assert breaker.locked_out
+    assert _issue(platform_device) is not None
+    assert not armed.suspended
+
+
+async def test_no_probe_goes_out_without_a_source_during_a_lockout(breaker, requests):
+    requests.refuse.update({FAST, SERVICE_DATA_INDOOR_COIL_RAW})
+    await requests(1)
+    await requests(service_data_module.SERVICE_DATA_LOCKOUT_PROBES)
+
+    assert breaker.locked_out
+    assert await requests(2) == [(), ()]
+
+
+async def test_the_override_is_released_after_the_third_refused_probe_and_resumed(
+    armed, breaker, requests
+):
+    """Regulating on a value that cannot be refreshed is worse than handing
+    the unit back to its own sensor."""
+    requests.refuse.update({FAST, SERVICE_DATA_INDOOR_COIL_RAW})
+    await requests(1)
+    for _ in range(service_data_module.SERVICE_DATA_SUSPEND_AFTER_PROBES - 1):
+        await requests(1)
+        assert not armed.suspended
+    await requests(1)
+
+    assert armed.suspended
+    assert armed.wire_value is None
+    assert breaker.breaker_state()["override_released"] is True
+    assert not breaker.locked_out
+
+    requests.refuse.clear()
+    assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
+    assert not armed.suspended
+    assert armed.wire_value == 22.0
+    assert breaker.breaker_state()["probe_refusals"] == 0
+
+
+async def test_a_cluster_of_refusals_followed_by_an_answer_shows_no_gap(
+    breaker, platform_device, requests
+):
+    """A unit that refuses a few times in a row and answers again must not
+    blank its sensors meanwhile."""
+    platform_device._airco.CompressorFrequency = 40.0
+    _read_ago(breaker, FAST, 61)
+    requests.refuse.add(FAST)
+    await requests(1)
+    requests.refuse.update({SERVICE_DATA_INDOOR_COIL_RAW})
+    await requests(3)
+
+    new_airco = Aircon()
+    breaker.carry_forward(new_airco)
+    assert new_airco.CompressorFrequency == 40.0
+    assert not breaker._expired
+
+    requests.refuse.clear()
+    await requests(1)
+    assert await requests(1) == [(FAST, SERVICE_DATA_INDOOR_COIL_RAW)]
+    assert breaker.breaker_state()["consecutive_refusals"] == 0
+    assert not breaker.locked_out
+
+
+async def test_refusals_before_the_first_answer_do_not_start_probing(
     platform_device, monkeypatch, requests
 ):
     monkeypatch.setattr(platform_device, "async_contexts", lambda: {FAST})
@@ -733,10 +815,11 @@ async def test_refusals_before_the_first_answer_do_not_pause(
 
     await requests(2)
 
-    assert not platform_device.service_data.paused
+    assert not platform_device.service_data.probing
+    assert not platform_device.service_data.locked_out
 
 
-async def test_a_refusal_of_a_code_never_answered_does_not_pause(
+async def test_a_refusal_of_a_code_never_answered_does_not_start_probing(
     breaker, monkeypatch, platform_device, requests
 ):
     monkeypatch.setattr(platform_device, "async_contexts", lambda: {FAST, MEDIUM})
@@ -744,7 +827,7 @@ async def test_a_refusal_of_a_code_never_answered_does_not_pause(
 
     await requests(1)
 
-    assert not breaker.paused
+    assert not breaker.probing
 
 
 @pytest.fixture
@@ -759,67 +842,25 @@ def armed(platform_device, monkeypatch, breaker):
     return platform_device.external_temperature
 
 
-async def test_an_armed_override_keeps_its_carrier_going_during_a_pause(
-    armed, breaker, requests, clock
-):
-    requests.refuse.add(FAST)
-    await requests(1)
-
-    assert await requests(3) == [(SERVICE_DATA_INDOOR_COIL_RAW,)] * 3
-    # Answered, but that says nothing about the full request.
-    assert breaker.paused
-    assert breaker.breaker_state()["consecutive_refusals"] == 1
-    assert not armed.suspended
-
-
 async def test_a_refused_carrier_releases_the_override_until_answered(
     armed, breaker, requests, clock
 ):
     requests.refuse.update({FAST, SERVICE_DATA_INDOOR_COIL_RAW})
     await requests(1)
-
-    assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
-    assert _pause_left(breaker) == timedelta(seconds=90)
+    for _ in range(service_data_module.SERVICE_DATA_SUSPEND_AFTER_PROBES):
+        assert await requests(1) == [(SERVICE_DATA_INDOOR_COIL_RAW,)]
     assert armed.suspended
     assert armed.wire_value is None
     assert not armed.needs_frame
     assert armed.override == 22.0
     assert breaker.breaker_state()["override_released"] is True
-    assert await requests(2) == [(), ()]
 
     requests.refuse.clear()
-    clock.tick(timedelta(seconds=91))
     await requests(1)
 
     assert not armed.suspended
     assert armed.wire_value == 22.0
-    assert breaker.breaker_state()["consecutive_refusals"] == 0
-
-
-async def test_the_repair_comes_at_the_last_pause_and_goes_on_an_answer(
-    breaker, platform_device, requests, clock
-):
-    registry = ir.async_get(platform_device.hass)
-    issue_id = service_data_refused_issue_id(platform_device.entry_id)
-    requests.refuse.add(FAST)
-
-    for pause in service_data_module.SERVICE_DATA_PAUSE_LADDER[:-1]:
-        await requests(1)
-        assert registry.async_get_issue(DOMAIN, issue_id) is None
-        clock.tick(pause + timedelta(seconds=1))
-    await requests(1)
-
-    issue = registry.async_get_issue(DOMAIN, issue_id)
-    assert issue is not None
-    assert issue.is_fixable
-    assert issue.translation_key == "service_data_refused"
-    assert issue.data == {"entry_id": platform_device.entry_id}
-
-    requests.refuse.clear()
-    clock.tick(timedelta(minutes=60, seconds=1))
-    await requests(1)
-
-    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    assert breaker.breaker_state()["probe_refusals"] == 0
 
 
 async def test_the_option_off_stops_every_request_and_hands_the_unit_back(

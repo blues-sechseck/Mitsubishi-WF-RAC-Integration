@@ -103,9 +103,10 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
     }
     assert diagnostics["config_entry"]["version"] == 5
     assert diagnostics["service_data_breaker"] == {
-        "pause_level": 0,
-        "paused_until": None,
         "consecutive_refusals": 0,
+        "probing": False,
+        "probe_refusals": 0,
+        "locked_until": None,
         "override_released": False,
     }
     trace = diagnostics["defrost_trace"]

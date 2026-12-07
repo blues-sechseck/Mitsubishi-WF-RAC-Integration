@@ -131,7 +131,7 @@ This integration creates one device per airco with the following entities.
 
 The diagnostic operation-data sensors below are disabled by default. Enabling a sensor makes the integration request its value; leaving all of them disabled makes no extra request at all - unless an external temperature override is armed, which asks for one segment on its own behalf (see [External temperature override](#indoor-temperature-override)).
 
-**Each enabled operation-data sensor occupies the module once a minute.** Every request holds the module's write lock for about a minute, so the Smart M-Air app can respond late while one of these sensors is enabled. If the unit refuses the requests, the integration pauses them for 90 seconds, then 15 minutes, then 60 minutes.
+**Each enabled operation-data sensor occupies the module once a minute.** Every request holds the module's write lock for about a minute, so the Smart M-Air app can respond late while one of these sensors is enabled. If the unit refuses a request, the integration sends a minimal probe at the normal cadence before the next full request, and asks only once an hour when the unit keeps refusing.
 
 Any one of them switches the request on, so pick one that always has something to show. **Indoor Coil Temperature** is the safest choice: it is per indoor unit and reads a temperature whatever the system is doing. **Compressor Frequency** is the more telling value where it works, but reads a constant 0 on older firmware ([#207](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/issues/207)). **Hot Gas Temperature** is a poor first choice: it reads unknown whenever the outdoor unit is idle, which looks like a broken sensor rather than a resting one.
 
@@ -570,8 +570,8 @@ problem: the module mishandles WiFi roaming and steering management frames. Reco
 
 Operation-data requests hold the module's write lock for about a minute each. With an operation-data
 sensor enabled or an indoor temperature source set, the official app can be locked out for a short
-while. If a unit keeps refusing these requests, the integration pauses them and offers to switch
-operation data off. A unit that stays locked for hours recovers after its power is switched off for a
+while. If a unit keeps refusing these requests, the integration asks only once an hour and offers to
+switch operation data off. A unit that stays locked for hours recovers after its power is switched off for a
 minute at the breaker.
 
 ## Humidity shows unknown

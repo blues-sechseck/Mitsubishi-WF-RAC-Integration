@@ -58,24 +58,31 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# How long the channel stays quiet after a refusal, by consecutive refusal; the
-# last step is held for as long as the refusals go on. A refused request has
-# usually been taken by the module and turned down further in, when the unit
-# side did not answer in time: the module's write deadline moves across it like
-# across an answered one. Some units do that in short clusters and answer again
-# a minute later, so the first steps are short and only a unit that keeps
-# refusing through all of them gets the long pauses, which then spare the unit
-# a request it would turn down anyway.
-_SHORT_PAUSE: Final = timedelta(seconds=90)
-SERVICE_DATA_SHORT_STEPS: Final = 3
-SERVICE_DATA_PAUSE_LADDER: Final = (
-    *(_SHORT_PAUSE,) * SERVICE_DATA_SHORT_STEPS,
-    timedelta(minutes=15),
-    timedelta(minutes=60),
-)
-# How long the short steps can keep the channel quiet in a row; readings are
-# held across them (see service_data_expiry()).
-SERVICE_DATA_SHORT_PAUSE_SPAN: Final = _SHORT_PAUSE * SERVICE_DATA_SHORT_STEPS
+# A refused request has usually been taken by the module and turned down
+# further in, when the unit side did not answer in time: the module's write
+# deadline moves across it like across an answered one. Units do that in short
+# clusters and answer the next request again, so a refusal does not silence the
+# channel for a time. The next due cycle sends a probe instead - only the
+# segment the room temperature override rides on, at the normal cadence - and
+# the full request follows once the probe is answered. A unit that keeps
+# refusing is asked once an hour (the lock-out): after this many refused
+# full requests in a row without an answered one in between, or after this many
+# refused probes in a row.
+SERVICE_DATA_LOCKOUT_REFUSALS: Final = 5
+SERVICE_DATA_LOCKOUT_PROBES: Final = 30
+SERVICE_DATA_LOCKOUT_PAUSE: Final = timedelta(minutes=60)
+# Refused probes after which the override is released: the unit goes back to
+# its own sensor instead of regulating on a value that is no longer refreshed.
+SERVICE_DATA_SUSPEND_AFTER_PROBES: Final = 3
+# How long readings are held beyond their expiry so that a short refusal
+# cluster plus the probe cycle shows no gap (see service_data_expiry()).
+SERVICE_DATA_REFUSAL_HOLD: Final = timedelta(minutes=5)
+
+# What a request is for: the full set of codes, a probe after a refusal, or the
+# carrier-only frame that keeps an armed override alive during the lock-out.
+REQUEST_FULL: Final = "full"
+REQUEST_PROBE: Final = "probe"
+REQUEST_CARRIER: Final = "carrier"
 
 # A refused request costs a full cycle of every operation-data sensor, and
 # these refusals are transient, so one retry is worth the extra request.
@@ -153,16 +160,16 @@ SERVICE_DATA_UNANSWERED_LIMIT: Final = 10
 # indefinitely. A unit that keeps refusing the request would otherwise leave
 # entities reporting a frozen number indistinguishable from a live one, which
 # is worse for automations built on them than an honest gap. A code keeps its
-# value for SERVICE_DATA_EXPIRY_FACTOR of its own intervals plus the short
-# steps of the ladder (see service_data_expiry()); this is that span for a code
-# the table does not know. The short steps are added because the oldest a value
-# gets before the next request is its interval up to the refusal, plus the
-# pauses, plus one poll - a short cluster of refusals must not turn sensors
-# unknown.
+# value for SERVICE_DATA_EXPIRY_FACTOR of its own intervals plus
+# SERVICE_DATA_REFUSAL_HOLD (see service_data_expiry()); this is that span for
+# a code the table does not know. The hold is added because the oldest a value
+# gets before the next full request is its interval up to the refusal, plus the
+# refusal cluster and the probe, plus one poll - a short cluster of refusals
+# must not turn sensors unknown.
 SERVICE_DATA_EXPIRY_FACTOR: Final = 3
 SERVICE_DATA_MAX_AGE = (
     SERVICE_DATA_EXPIRY_FACTOR * SERVICE_DATA_REQUEST_INTERVAL
-    + SERVICE_DATA_SHORT_PAUSE_SPAN
+    + SERVICE_DATA_REFUSAL_HOLD
 )
 
 # How often each code is worth reading. Fast-moving values and those feeding
@@ -268,7 +275,7 @@ def service_data_expiry(code: int, stretch: int = 1) -> timedelta:
     """
     return (
         SERVICE_DATA_EXPIRY_FACTOR * service_data_effective_interval(code, stretch)
-        + SERVICE_DATA_SHORT_PAUSE_SPAN
+        + SERVICE_DATA_REFUSAL_HOLD
     )
 
 
@@ -453,26 +460,39 @@ class ServiceDataChannel:
         self._refusals = ServiceDataRefusals()
         self._overdue: set[int] = set()
         self._humidity_sensor_seen = False
-        # Circuit breaker: consecutive refused requests, and until when the
-        # channel stays quiet because of them. Memory only - a reload asks
-        # again, which is also what clears a lock-out the user ended by
-        # power-cycling the unit.
+        # Circuit breaker. Consecutive refused full requests (only an answered
+        # full request resets it), whether the channel is probing, consecutive
+        # refused probes, and until when it is locked out - the only timer.
+        # Memory only - a reload asks again, which is also what clears a
+        # lock-out the user ended by power-cycling the unit.
         self._refusal_streak = 0
-        self._paused_until: datetime | None = None
+        self._probing = False
+        self._probe_refusals = 0
+        self._locked_until: datetime | None = None
 
     @property
-    def paused(self) -> bool:
-        """Whether the channel is standing down after a refusal."""
-        return self._paused_until is not None and dt_util.utcnow() < self._paused_until
+    def probing(self) -> bool:
+        """Whether the next request is a probe rather than the full request.
+
+        False once a lock-out is set, even after it has run out: the first
+        request after it is the full one.
+        """
+        return self._probing and self._locked_until is None
+
+    @property
+    def locked_out(self) -> bool:
+        """Whether the unit keeps refusing and is left alone for now."""
+        return self._locked_until is not None and dt_util.utcnow() < self._locked_until
 
     def breaker_state(self) -> dict[str, int | str | bool | None]:
         """The circuit breaker's state, for the diagnostics."""
         return {
-            "pause_level": min(self._refusal_streak, len(SERVICE_DATA_PAUSE_LADDER)),
-            "paused_until": (
-                None if self._paused_until is None else self._paused_until.isoformat()
-            ),
             "consecutive_refusals": self._refusal_streak,
+            "probing": self._probing,
+            "probe_refusals": self._probe_refusals,
+            "locked_until": (
+                None if self._locked_until is None else self._locked_until.isoformat()
+            ),
             "override_released": self._device.external_temperature.suspended,
         }
 
@@ -485,72 +505,116 @@ class ServiceDataChannel:
             for code in research_codes
         )
 
-    def _note_request_refused(self, *, during_pause: bool, unproven: bool) -> None:
-        """Back off after a refused request, one step further each time.
+    def _lock_out(self) -> None:
+        """Leave the unit alone for SERVICE_DATA_LOCKOUT_PAUSE.
+
+        The user hears of it once, on entering; a request after the pause that
+        is refused again extends the lock-out silently.
+        """
+        first = self._locked_until is None
+        self._locked_until = dt_util.utcnow() + SERVICE_DATA_LOCKOUT_PAUSE
+        if not first:
+            return
+        name = self._device.device_name
+        _LOGGER.info(
+            "[%s] keeps refusing operation-data requests; its diagnostic "
+            "sensors stay unknown and it is asked only once an hour now. "
+            "Power-cycling the unit clears the lock-out",
+            name,
+        )
+        ir.async_create_issue(
+            self._device.hass,
+            DOMAIN,
+            service_data_refused_issue_id(self._device.entry_id),
+            data={"entry_id": self._device.entry_id},
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="service_data_refused",
+            translation_placeholders={"device_name": name},
+        )
+
+    def _note_request_refused(self, *, kind: str, unproven: bool) -> None:
+        """Move the breaker on after a refused request.
 
         Not before the unit has answered once: a module that has never
         reported anything is the first-answer case handled elsewhere, and
-        pausing it would hide the one request that could prove it works. Nor
+        probing it would hide the one request that could prove it works. Nor
         for a request that held a code the unit never answered: a unit
         without that code refuses the whole request, which the per-code
         suspicion above already isolates, and is no lock-out.
 
-        A refused carrier-only request means even the minimal frame is not
-        accepted, so the override is released - the unit goes back to its own
-        sensor instead of regulating on a value that can no longer be
-        refreshed.
+        A refused full request starts the probing. Refused probes, or full
+        requests that keep being refused although the probes are answered,
+        end in the lock-out. A refused carrier-only request means even the
+        minimal frame is not accepted, so the override is released like after
+        repeated refused probes.
         """
         if self._last_response is None or unproven:
             return
-        self._refusal_streak += 1
-        level = min(self._refusal_streak, len(SERVICE_DATA_PAUSE_LADDER))
-        pause = SERVICE_DATA_PAUSE_LADDER[level - 1]
-        self._paused_until = dt_util.utcnow() + pause
         name = self._device.device_name
         feed = self._device.external_temperature
-        if during_pause and feed.needs_frame:
-            feed.suspend()
-            _LOGGER.info(
-                "[%s] refused even the request carrying the room temperature "
-                "from the indoor temperature source; the unit is back on its "
-                "own sensor until it answers again",
-                name,
-            )
-        if level < len(SERVICE_DATA_PAUSE_LADDER):
-            _LOGGER.debug(
-                "[%s] refused an operation-data request; pausing the channel "
-                "for %.0f seconds",
-                name,
-                pause.total_seconds(),
-            )
+        if kind == REQUEST_CARRIER:
+            if feed.needs_frame:
+                self._release_override()
             return
-        if self._refusal_streak == len(SERVICE_DATA_PAUSE_LADDER):
-            _LOGGER.info(
-                "[%s] keeps refusing operation-data requests; its diagnostic "
-                "sensors stay unknown and it is asked only once an hour now. "
-                "Power-cycling the unit clears the lock-out",
-                name,
-            )
-            ir.async_create_issue(
-                self._device.hass,
-                DOMAIN,
-                service_data_refused_issue_id(self._device.entry_id),
-                data={"entry_id": self._device.entry_id},
-                is_fixable=True,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="service_data_refused",
-                translation_placeholders={"device_name": name},
-            )
+        if kind == REQUEST_PROBE:
+            self._probe_refusals += 1
+            if (
+                feed.needs_frame
+                and self._probe_refusals == SERVICE_DATA_SUSPEND_AFTER_PROBES
+            ):
+                self._release_override()
+            if self._probe_refusals >= SERVICE_DATA_LOCKOUT_PROBES:
+                self._lock_out()
+            return
+        self._refusal_streak += 1
+        self._probing = True
+        _LOGGER.debug(
+            "[%s] refused an operation-data request; probing the channel "
+            "before the next full one",
+            name,
+        )
+        # A full request refused after a lock-out has run out goes straight
+        # back into it, whatever the streak says: the unit has had its hour.
+        if (
+            self._refusal_streak >= SERVICE_DATA_LOCKOUT_REFUSALS
+            or self._locked_until is not None
+        ):
+            self._lock_out()
 
-    def _note_request_answered(self, *, during_pause: bool) -> None:
-        """Lift the pause and re-arm the override once a request is answered.
+    def _release_override(self) -> None:
+        """Hand the room temperature back to the unit's own sensor."""
+        self._device.external_temperature.suspend()
+        _LOGGER.info(
+            "[%s] refused even the request carrying the room temperature "
+            "from the indoor temperature source; the unit is back on its "
+            "own sensor until it answers again",
+            self._device.device_name,
+        )
 
-        An answer to the carrier-only request sent during a pause says nothing
-        about the full request, so it leaves the ladder alone.
+    def _note_request_answered(self, *, kind: str) -> None:
+        """End the probing or the lock-out once a request is answered.
+
+        An answered probe only says the channel carries again, so it leaves
+        the refusal streak alone: a unit that answers the probe and refuses
+        the full request every time still ends in the lock-out. An answer to
+        the carrier-only request sent during the lock-out says nothing at
+        all.
         """
-        if during_pause or (self._refusal_streak == 0 and self._paused_until is None):
+        if kind == REQUEST_CARRIER:
             return
-        if self._refusal_streak >= len(SERVICE_DATA_PAUSE_LADDER):
+        if kind == REQUEST_PROBE:
+            self._probing = False
+            self._probe_refusals = 0
+            self._device.external_temperature.resume()
+            return
+        if (
+            self._refusal_streak == 0
+            and not self._probing
+            and self._locked_until is None
+        ):
+            return
+        if self._locked_until is not None:
             _LOGGER.info(
                 "[%s] answers operation-data requests again",
                 self._device.device_name,
@@ -566,7 +630,9 @@ class ServiceDataChannel:
                 self._device.device_name,
             )
         self._refusal_streak = 0
-        self._paused_until = None
+        self._probing = False
+        self._probe_refusals = 0
+        self._locked_until = None
         self._device.external_temperature.resume()
 
     @property
@@ -992,15 +1058,18 @@ class ServiceDataChannel:
         self,
         service_data_codes: tuple[int, ...],
         research_codes: tuple[int, ...] = (),
+        kind: str = REQUEST_FULL,
     ) -> None:
         """Ask the unit for operation-data segments.
+
+        ``kind`` says what the request is for (REQUEST_FULL, REQUEST_PROBE or
+        REQUEST_CARRIER) and decides how its outcome moves the circuit breaker.
 
         Offset from the poll and retried once if the unit refuses it (see
         SERVICE_DATA_REQUEST_OFFSET). Sends directly rather than through
         async_queue_command() so the refusal is visible here: a queued command
         is flushed by a detached task that deliberately swallows its errors.
         """
-        during_pause = self.paused
         await asyncio.sleep(self.offset.total_seconds())
         # What the frame carries depends on the module: no set-bits at all
         # without the #329 quirk, a full command with it (see
@@ -1056,7 +1125,7 @@ class ServiceDataChannel:
                 # request") says nothing about the codes in it.
                 self.note_request(service_data_codes, refused=False)
                 self.note_offset_survived()
-                self._note_request_answered(during_pause=during_pause)
+                self._note_request_answered(kind=kind)
                 # Notify, but deliberately not through async_set_updated_data():
                 # that resets the refresh timer, and this runs half a cycle
                 # after the poll - every cycle - so it would push the next poll
@@ -1080,7 +1149,7 @@ class ServiceDataChannel:
                 # is evidence against a code; a refusal for timing that
                 # survives the retry is not recorded.
                 self.note_request(service_data_codes, refused=True)
-                self._note_request_refused(during_pause=during_pause, unproven=unproven)
+                self._note_request_refused(kind=kind, unproven=unproven)
                 # Someone else may hold the write lock. Unlike a user command
                 # this is not worth contesting: give the cycle up immediately
                 # rather than retrying into a lock we would only be renewing
@@ -1114,7 +1183,7 @@ class ServiceDataChannel:
                         return
                     continue
                 self._note_request_refused(
-                    during_pause=during_pause,
+                    kind=kind,
                     unproven=self._holds_unproven(regular_codes, research_codes),
                 )
                 # Debug, not a warning: the module refuses these requests

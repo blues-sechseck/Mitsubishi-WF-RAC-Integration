@@ -59,8 +59,8 @@ async def async_get_config_entry_diagnostics(
         # Refusals only reach the log at debug level, so this is where a
         # report shows whether the unit has been declining commands.
         "result_codes": device.result_codes,
-        # Why operation data may be paused right now: the ladder step, when it
-        # ends and how many requests in a row were refused.
+        # Why operation data may be missing right now: refused requests in a
+        # row, whether the channel is probing, and until when it is locked out.
         "service_data_breaker": device.service_data.breaker_state(),
         # Codes the unit refuses more often than the rest, and how far each
         # one's interval has been stretched because of it.
