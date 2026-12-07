@@ -1386,6 +1386,10 @@ What a client has to expect:
   ([#406](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/issues/406)).
   `[UR]` The 025 image could not be read, so for that branch the mechanism is an
   inference from the symptom. `[INF]`
+- **033/222 does not reliably end it.** Some modules on `WF-RAC-HTTPS` 033/222
+  no longer reset hourly `[HW]`, others still do, with the one-hour outage on
+  51443 above ([#406](https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/issues/406)).
+  `[UR]` A client on 033/222 has to handle both.
 
 ### 6.7 Left/right vanes and 3D-auto, on units with the legacy bus signature
 
