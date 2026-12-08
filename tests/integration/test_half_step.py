@@ -6,7 +6,8 @@ fed value is lowered by half a degree.
 """
 
 import asyncio
-from unittest.mock import AsyncMock
+from datetime import timedelta
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -14,13 +15,19 @@ from pywfrac import AirconCommands
 
 from custom_components.mitsubishi_wf_rac.climate import AircoClimate
 from custom_components.mitsubishi_wf_rac.const import (
+    CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_OVERSHOOT_COOL,
+    CONF_OVERSHOOT_HEAT,
+    CONF_PREDICTIVE_HEATING,
+    CONF_PREDICTIVE_HEATING_MAX,
     DOMAIN,
     HVAC_TRANSLATION,
 )
 from custom_components.mitsubishi_wf_rac.coordinator import Device
+from custom_components.mitsubishi_wf_rac.sensor import PredictiveCompensationSensor
 from homeassistant.components.climate.const import HVACMode
 from homeassistant.helpers.restore_state import RestoredExtraData
+from homeassistant.util import dt as dt_util
 
 
 @pytest.fixture
@@ -97,6 +104,179 @@ async def test_the_half_step_adds_to_the_overshoot(device):
     await _entity(device).async_set_temperature(temperature=22.5)
 
     assert _fed(device) == 19.0
+
+
+@pytest.mark.parametrize(("enabled", "expected"), [(False, 21.0), (True, 21.75)])
+async def test_predictive_heat_stacks_with_fixed_and_half_step_offsets(
+    device, monkeypatch, enabled, expected
+):
+    source = "sensor.test_room"
+    device.hass.config_entries.async_update_entry(
+        device.config_entry,
+        options={
+            CONF_EXTERNAL_TEMPERATURE_SOURCE: source,
+            CONF_OVERSHOOT_HEAT: 0.5,
+            CONF_PREDICTIVE_HEATING: enabled,
+            CONF_PREDICTIVE_HEATING_MAX: 0.75,
+        },
+    )
+    clock = Mock(return_value=0.0)
+    cancel_timer = Mock()
+    schedule = Mock(return_value=cancel_timer)
+    monkeypatch.setattr("custom_components.mitsubishi_wf_rac.climate.monotonic", clock)
+    monkeypatch.setattr(
+        "custom_components.mitsubishi_wf_rac.climate.async_call_later", schedule
+    )
+    monkeypatch.setattr(device, "maybe_request_service_data", Mock())
+    _unit(device, HVACMode.HEAT, 21)
+    device.airco.CompressorRunning = True
+    device.hass.states.async_set(source, "20")
+    entity = _entity(device)
+    entity.async_get_last_extra_data = AsyncMock(return_value=None)
+    await entity.async_added_to_hass()
+    diagnostic = PredictiveCompensationSensor(device)
+    diagnostic.hass = device.hass
+    diagnostic.async_write_ha_state = Mock()
+    await diagnostic.async_added_to_hass()
+    try:
+        await entity.async_set_temperature(temperature=21.5)
+        assert device.external_temperature.half_step == 21
+        entity._handle_coordinator_update()
+        device.async_queue_command.reset_mock()
+        clock.return_value = 360.0
+        device.hass.states.async_set(source, "21")
+        await device.hass.async_block_till_done()
+
+        assert entity.current_temperature == 21
+        assert entity.target_temperature == 21.5
+        frame = device._build_command({})
+        assert frame.ExternalTemperature == expected
+        assert frame.PresetTemp == 21
+        cooling_frame = device._build_command(
+            {AirconCommands.OperationMode: HVAC_TRANSLATION[HVACMode.COOL]}
+        )
+        assert cooling_frame.ExternalTemperature == 20.5
+        attrs = entity.extra_state_attributes
+        assert attrs["external_temperature_override"] == 21.0
+        assert not {
+            "external_temperature_rate_c_per_min",
+            "predictive_heating_compensation",
+            "external_temperature_last_sent",
+        }.intersection(attrs)
+        if enabled:
+            assert diagnostic.native_value == 0.75
+            schedule.assert_called_once()
+            clock.return_value = 1500.0
+            schedule.call_args.args[2](dt_util.utcnow())
+            assert _fed(device) == 21.0
+            assert diagnostic.native_value == 0
+            cancel_timer.assert_not_called()
+        else:
+            assert diagnostic.native_value == 0
+            schedule.assert_not_called()
+        device.async_queue_command.assert_not_awaited()
+        device.maybe_request_service_data.assert_called_once()
+    finally:
+        diagnostic._call_on_remove_callbacks()
+        entity._call_on_remove_callbacks()
+    assert device.external_temperature.predictive_offset == 0
+
+
+async def test_predictive_heat_approach_uses_room_temperature_with_fixed_offset(
+    device, monkeypatch
+):
+    source = "sensor.test_room"
+    device.hass.config_entries.async_update_entry(
+        device.config_entry,
+        options={
+            CONF_EXTERNAL_TEMPERATURE_SOURCE: source,
+            CONF_OVERSHOOT_HEAT: 3.0,
+            CONF_PREDICTIVE_HEATING: True,
+        },
+    )
+    clock = Mock(return_value=0.0)
+    cancel_timer = Mock()
+    monkeypatch.setattr("custom_components.mitsubishi_wf_rac.climate.monotonic", clock)
+    monkeypatch.setattr(
+        "custom_components.mitsubishi_wf_rac.climate.async_call_later",
+        Mock(return_value=cancel_timer),
+    )
+    monkeypatch.setattr(device, "maybe_request_service_data", Mock())
+    _unit(device, HVACMode.HEAT, 22)
+    device.airco.CompressorRunning = True
+    device.hass.states.async_set(source, "18")
+    entity = _entity(device)
+    entity.async_get_last_extra_data = AsyncMock(return_value=None)
+    await entity.async_added_to_hass()
+    try:
+        clock.return_value = 360.0
+        device.hass.states.async_set(source, "19")
+        await device.hass.async_block_till_done()
+        assert entity.current_temperature == 19
+        assert _fed(device) == 22  # Fixed correction alone, outside the approach band.
+        assert device.external_temperature.predictive_offset == 0
+
+        clock.return_value = 720.0
+        device.hass.states.async_set(source, "20.5")
+        await device.hass.async_block_till_done()
+        assert entity.current_temperature == 20.5
+        assert device.external_temperature.predictive_offset == 0.5
+        assert _fed(device) == 24.0
+    finally:
+        entity._call_on_remove_callbacks()
+    cancel_timer.assert_called_once()
+
+
+async def test_predictive_heat_ages_unreported_values_and_clears_on_target_change(
+    device, monkeypatch
+):
+    source = "sensor.test_room"
+    device.hass.config_entries.async_update_entry(
+        device.config_entry,
+        options={
+            CONF_EXTERNAL_TEMPERATURE_SOURCE: source,
+            CONF_PREDICTIVE_HEATING: True,
+        },
+    )
+    clock = Mock(return_value=0.0)
+    schedule = Mock(side_effect=lambda *_: Mock())
+    monkeypatch.setattr("custom_components.mitsubishi_wf_rac.climate.monotonic", clock)
+    monkeypatch.setattr(
+        "custom_components.mitsubishi_wf_rac.climate.async_call_later", schedule
+    )
+    monkeypatch.setattr(device, "maybe_request_service_data", Mock())
+    _unit(device, HVACMode.HEAT, 21.5)
+    device.airco.CompressorRunning = True
+    device.hass.states.async_set(source, "19.5")
+    entity = _entity(device)
+    entity.async_get_last_extra_data = AsyncMock(return_value=None)
+    await entity.async_added_to_hass()
+    try:
+        clock.return_value = 380.0
+        device.hass.states.async_set(source, "20.5")
+        await device.hass.async_block_till_done()
+        assert device.external_temperature.predictive_offset > 0
+
+        # A historical state still present in HA is stale for prediction.
+        now = dt_util.utcnow() + timedelta(minutes=31)
+        with monkeypatch.context() as wall_clock:
+            wall_clock.setattr(dt_util, "utcnow", lambda: now)
+            schedule.call_args.args[2](now)
+        assert device.external_temperature.predictive_offset == 0
+        assert _fed(device) == 20.5
+
+        clock.return_value = 450.0
+        device.hass.states.async_set(source, "20.6")
+        await device.hass.async_block_till_done()
+        clock.return_value = 810.0
+        device.hass.states.async_set(source, "21.3")
+        await device.hass.async_block_till_done()
+        assert device.external_temperature.predictive_offset > 0
+        await entity.async_set_temperature(temperature=22.0)
+        assert device.external_temperature.predictive_offset == 0
+        assert _fed(device) == 21.25
+    finally:
+        entity._call_on_remove_callbacks()
 
 
 async def test_whole_degrees_are_untouched(device):

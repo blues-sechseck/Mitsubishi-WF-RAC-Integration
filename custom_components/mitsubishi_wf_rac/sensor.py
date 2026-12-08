@@ -140,7 +140,10 @@ async def async_setup_entry(
     # content[8] is always 0 in a reduced state block, cooling included, so the
     # sensor would read "heating" permanently (#427).
     if not device.reduced_status_block:
-        entities.append(DiagnosticsSensor(device, ATTR_COOL_HOT_JUDGE))
+        entities += [
+            DiagnosticsSensor(device, ATTR_COOL_HOT_JUDGE),
+            PredictiveCompensationSensor(device),
+        ]
 
     # Active operation-data entities register their segment code with Device,
     # which requests only the segments needed by enabled entities. None of
@@ -299,6 +302,44 @@ class DiagnosticsSensor(WfRacEntity, SensorEntity):
 DEFROST_COUNT = "defrost_count"
 LAST_DEFROST_DURATION = "last_defrost_duration"
 LAST_DEFROST = "last_defrost"
+
+
+class PredictiveCompensationSensor(WfRacEntity, SensorEntity):
+    """The extra room-temperature correction selected for predictive heating."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_translation_key = "predictive_compensation"
+
+    def __init__(self, device: Device) -> None:
+        """Set up the diagnostic without subscribing to operation data."""
+        super().__init__(device)
+        self._attr_unique_id = (
+            f"{DOMAIN}-{device.airco_id_lower}-predictive_compensation-sensor"
+        )
+        self._apply_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Listen for corrections changed by a source update or decay timer."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                self.coordinator.external_temperature.predictive_offset_signal,
+                self._handle_coordinator_update,
+            )
+        )
+        self._apply_state()
+
+    def _mark_state_unknown(self) -> None:
+        self._attr_native_value = None
+
+    def _update_state(self) -> None:
+        self._attr_native_value = (
+            self.coordinator.external_temperature.predictive_offset
+        )
 
 
 class DefrostStatisticsSensor(WfRacEntity, SensorEntity):

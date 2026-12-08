@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 import logging
 import math
+from time import monotonic
 from typing import Any
 
 from pywfrac import (
@@ -45,8 +48,9 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
+from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import MitsubishiWfRacConfigEntry
@@ -55,6 +59,8 @@ from .const import (
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_INDOOR_OFFSET,
+    CONF_PREDICTIVE_HEATING,
+    CONF_PREDICTIVE_HEATING_MAX,
     DOMAIN,
     EXTERNAL_TEMPERATURE_SOURCE_FALLBACK,
     EXTERNAL_TEMPERATURE_SOURCE_MAIN,
@@ -79,6 +85,12 @@ from .const import (
 )
 from .coordinator import Device
 from .entity import WfRacEntity
+from .predictive_heating import (
+    DEFAULT_MAX_PREDICTIVE_OFFSET,
+    PREDICTIVE_REFRESH_SECONDS,
+    PREDICTIVE_SOURCE_MAX_AGE,
+    PredictiveHeating,
+)
 
 _LOGGER = logging.getLogger(__name__)
 # Zero although this platform writes: the coordinator already serialises and
@@ -208,6 +220,19 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
     def __init__(self, device: Device) -> None:
         """Initialize the climate entity."""
         super().__init__(device)
+        maximum = device.options.get(
+            CONF_PREDICTIVE_HEATING_MAX, DEFAULT_MAX_PREDICTIVE_OFFSET
+        )
+        self._prediction = (
+            PredictiveHeating(float(maximum))
+            if device.options.get(CONF_PREDICTIVE_HEATING) is True
+            and isinstance(maximum, (int, float))
+            and math.isfinite(maximum)
+            and maximum >= 0.25
+            else None
+        )
+        self._prediction_reading: tuple[State, float] | None = None
+        self._cancel_prediction_timer: Callable[[], None] | None = None
         self._attr_unique_id = self.coordinator.airco_id_lower
         capabilities = device.airco.Capabilities
         features = SUPPORT_FLAGS
@@ -237,6 +262,8 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Register with the coordinator and publish the first state."""
         await super().async_added_to_hass()
+        if self._prediction is not None:
+            self.async_on_remove(self._clear_prediction)
         source = self._external_temperature_source
         stored = await self.async_get_last_extra_data()
         self._restore_half_step(stored)
@@ -285,8 +312,8 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
 
     def _external_temperature_from_source_state(
         self, state: State | None, offset: float = 0.0
-    ) -> float | None:
-        """Convert a usable source state to the quarter-degree protocol grid.
+    ) -> tuple[float, float] | None:
+        """Return a usable reading before and after protocol rounding.
 
         The offset is added before snapping, so what is compared and sent is
         the corrected value.
@@ -294,12 +321,15 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return None
         try:
-            value = TemperatureConverter.convert(
-                float(state.state),
-                state.attributes.get(
-                    ATTR_UNIT_OF_MEASUREMENT, UnitOfTemperature.CELSIUS
-                ),
-                UnitOfTemperature.CELSIUS,
+            actual = (
+                TemperatureConverter.convert(
+                    float(state.state),
+                    state.attributes.get(
+                        ATTR_UNIT_OF_MEASUREMENT, UnitOfTemperature.CELSIUS
+                    ),
+                    UnitOfTemperature.CELSIUS,
+                )
+                + offset
             )
         except (TypeError, ValueError):
             # Returning None clears the override rather than holding the last
@@ -313,17 +343,24 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
 
         # Compare protocol values, not raw sensor precision: otherwise tiny
         # changes which encode identically would keep waking the write carrier.
-        value = round((value + offset) * 4) / 4
-        if not EXTERNAL_TEMPERATURE_MIN <= value <= EXTERNAL_TEMPERATURE_MAX:
+        # Reject extremes before multiplying to avoid overflow on bad readings.
+        if not (
+            EXTERNAL_TEMPERATURE_MIN - 0.125
+            <= actual
+            <= EXTERNAL_TEMPERATURE_MAX + 0.125
+        ):
             _LOGGER.warning(
                 "Clearing the external temperature override: source value %s °C is "
                 "outside the encodable range of %s..%s °C",
-                value,
+                actual,
                 EXTERNAL_TEMPERATURE_MIN,
                 EXTERNAL_TEMPERATURE_MAX,
             )
             return None
-        return value
+        value = round(actual * 4) / 4
+        if not EXTERNAL_TEMPERATURE_MIN <= value <= EXTERNAL_TEMPERATURE_MAX:
+            return None
+        return actual, value
 
     def _set_external_temperature_override(
         self, temperature: float | None, *, from_source: bool = False
@@ -334,6 +371,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         self.coordinator.set_external_temperature_override(temperature)
         self._reconcile_half_step()
         self._apply_state()
+        self._refresh_prediction()
         self.async_write_ha_state()
 
     def _set_external_temperature_from_sources(self, *, decided: bool = False) -> None:
@@ -351,22 +389,29 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         main = self._external_temperature_source
         if main is None:
             return
-        temperature = self._external_temperature_from_source_state(
-            self.hass.states.get(main)
-        )
+        state = self.hass.states.get(main)
+        reading = self._external_temperature_from_source_state(state)
         active = EXTERNAL_TEMPERATURE_SOURCE_MAIN
         fallback = self._external_temperature_fallback_source
-        if temperature is None and fallback is not None:
+        if reading is None and fallback is not None:
             offset = self.coordinator.options.get(
                 CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET, 0.0
             )
-            temperature = self._external_temperature_from_source_state(
-                self.hass.states.get(fallback),
+            state = self.hass.states.get(fallback)
+            reading = self._external_temperature_from_source_state(
+                state,
                 float(offset) if isinstance(offset, (int, float)) else 0.0,
             )
             active = EXTERNAL_TEMPERATURE_SOURCE_FALLBACK
-        if temperature is None:
+        temperature = None if reading is None else reading[1]
+        if reading is None:
             active = EXTERNAL_TEMPERATURE_SOURCE_NONE
+        if self._prediction is not None:
+            self._prediction_reading = (
+                (state, reading[0])
+                if state is not None and reading is not None
+                else None
+            )
         source_changed = active != self.coordinator.external_temperature_active_source
         if source_changed:
             self.coordinator.set_external_temperature_active_source(active)
@@ -376,7 +421,66 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
             self._set_external_temperature_override(temperature, from_source=True)
         elif source_changed:
             self._apply_state()
+            self._refresh_prediction()
             self.async_write_ha_state()
+        elif self._prediction is not None:
+            self._refresh_prediction()
+
+    @callback
+    def _clear_prediction(self) -> None:
+        """Discard the correction and cancel pending aging on reset or removal."""
+        if self._prediction is not None:
+            self._prediction.reset()
+            self.coordinator.external_temperature.set_predictive_offset(0.0)
+        self._stop_prediction_timer()
+
+    @callback
+    def _stop_prediction_timer(self) -> None:
+        """Cancel any aging callback that is still waiting to run."""
+        if self._cancel_prediction_timer is not None:
+            self._cancel_prediction_timer()
+            self._cancel_prediction_timer = None
+
+    @callback
+    def _refresh_prediction(self) -> None:
+        """Update the correction carried by the existing temperature feed."""
+        prediction = self._prediction
+        if prediction is None:
+            return
+        feed = self.coordinator.external_temperature
+        reading = self._prediction_reading
+        if (
+            reading is None
+            or self._attr_hvac_mode != HVACMode.HEAT
+            or not self.available
+            or feed.wire_value is None
+            or (dt_util.utcnow() - reading[0].last_reported).total_seconds()
+            > PREDICTIVE_SOURCE_MAX_AGE
+        ):
+            self._clear_prediction()
+            return
+        source, temperature = reading
+        prediction.update(
+            monotonic(),
+            source.entity_id,
+            temperature,
+            self._displayed_target_temperature(HVACMode.HEAT),
+            heating=self._attr_hvac_action == HVACAction.HEATING,
+            defrosting=self._attr_hvac_action == HVACAction.DEFROSTING,
+        )
+        feed.set_predictive_offset(prediction.offset)
+        if not prediction.offset:
+            self._stop_prediction_timer()
+        elif self._cancel_prediction_timer is None:
+            self._cancel_prediction_timer = async_call_later(
+                self.hass, PREDICTIVE_REFRESH_SECONDS, self._prediction_timer_elapsed
+            )
+
+    @callback
+    def _prediction_timer_elapsed(self, _when: datetime) -> None:
+        """Age the correction when an on-change sensor stops reporting."""
+        self._cancel_prediction_timer = None
+        self._refresh_prediction()
 
     @callback
     def _handle_external_temperature_source_change(
@@ -677,6 +781,15 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         # is fed, the half is carried by that value instead: the whole degree
         # below goes out and the fed room is lowered by half a degree (see
         # ExternalTemperatureFeed.corrected).
+        if (
+            self._prediction is not None
+            and self._attr_hvac_mode == HVACMode.HEAT
+            and (
+                target_hvac_mode != HVACMode.HEAT
+                or set_temp != self._displayed_target_temperature(HVACMode.HEAT)
+            )
+        ):
+            self._clear_prediction()
         feed = self.coordinator.external_temperature
         if wire_temp % 1 and self._feed_regulates(target_hvac_mode):
             wire_temp = float(math.floor(wire_temp))
@@ -708,6 +821,8 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         off carries nothing: a unit that is off does not regulate, and every
         write takes the unit's write lock.
         """
+        if hvac_mode != self._attr_hvac_mode:
+            self._clear_prediction()
         if hvac_mode != HVACMode.OFF:
             params = {**params, **self._half_step_setpoint(hvac_mode)}
         await self._queue_counted(params)
@@ -806,7 +921,9 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         self._reconcile_half_step()
-        super()._handle_coordinator_update()
+        self._apply_state()
+        self._refresh_prediction()
+        self.async_write_ha_state()
 
     @staticmethod
     def _hvac_mode_params(hvac_mode: HVACMode) -> dict[AirconCommands, Any]:
@@ -1052,6 +1169,15 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         self._attr_swing_horizontal_mode = None
         self._attr_preset_mode = None
 
+    def _displayed_target_temperature(self, mode: HVACMode) -> float:
+        """Read the requested setpoint in Home Assistant's Celsius scale."""
+        setpoint = self.coordinator.airco.PresetTemp
+        target = setpoint + self._resolve_target_offset(mode)
+        half_step = self.coordinator.external_temperature.half_step
+        if half_step is not None and setpoint == half_step:
+            target += 0.5
+        return target
+
     def _update_state(self) -> None:
         """Private update attributes."""
         airco = self.coordinator.airco
@@ -1065,12 +1191,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         # Mirror the subtraction in async_set_temperature() so the displayed
         # target_temperature agrees with what the user set - PresetTemp itself
         # holds the offset-lowered value that was actually sent to the device.
-        target_offset = self._resolve_target_offset(mode_from_operation)
-
-        target = airco.PresetTemp + target_offset
-        half_step = self.coordinator.external_temperature.half_step
-        if half_step is not None and airco.PresetTemp == half_step:
-            target += 0.5
+        target = self._displayed_target_temperature(mode_from_operation)
         # While the unit is regulating on a temperature someone supplied, that
         # value is the room and the card shows it - see
         # Device.external_temperature_room_value. What the unit reports back
