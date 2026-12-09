@@ -1,7 +1,5 @@
 {
   "name": "Smart M-Air (Mitsubishi WF-RAC)",
   "homeassistant": "2026.4",
-  "render_readme": true,
-  "zip_release": true,
-  "filename": "mitsubishi_wf_rac.zip"
+  "render_readme": true
 }
