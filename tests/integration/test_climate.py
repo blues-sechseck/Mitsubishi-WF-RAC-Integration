@@ -28,6 +28,7 @@ from custom_components.mitsubishi_wf_rac.const import (
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_INDOOR_OFFSET,
+    CONF_LIMIT_SETPOINT,
     CONF_OVERSHOOT_COOL,
     CONF_TARGET_OFFSET,
     CONF_TARGET_OFFSET_COOL,
@@ -1299,3 +1300,35 @@ def test_temperatures_use_native_attrs_when_gate_is_open(device, monkeypatch):
 
     assert entity._attr_native_target_temperature is None
     assert entity._attr_native_current_temperature is None
+
+
+@pytest.mark.parametrize(
+    ("limit", "hvac_mode", "asked", "sent"),
+    [
+        pytest.param(True, HVACMode.HEAT, 30.5, 30.0, id="above heating"),
+        pytest.param(True, HVACMode.HEAT, 31.0, 30.0, id="cooling top in heating"),
+        pytest.param(True, HVACMode.COOL, 10.0, 16.0, id="heating floor in cooling"),
+        pytest.param(True, HVACMode.HEAT, 13.0, 13.0, id="inside the range"),
+        pytest.param(False, HVACMode.HEAT, 30.5, None, id="off by default"),
+        pytest.param(True, HVACMode.HEAT, 34.0, None, id="outside advertised"),
+    ],
+)
+async def test_the_setpoint_limit_option(device, limit, hvac_mode, asked, sent):
+    _set_options(device, {CONF_LIMIT_SETPOINT: limit})
+    device.airco.Capabilities = replace(
+        device.airco.Capabilities, vacant_property=True, preset_temp_range_2=False
+    )
+    device.async_queue_command = AsyncMock()
+    entity = AircoClimate(device)
+
+    call = entity.async_set_temperature(temperature=asked, hvac_mode=hvac_mode)
+    if sent is None:
+        with pytest.raises(ServiceValidationError):
+            await call
+        device.async_queue_command.assert_not_awaited()
+    else:
+        await call
+        assert (
+            device.async_queue_command.call_args.args[0][AirconCommands.PresetTemp]
+            == sent
+        )

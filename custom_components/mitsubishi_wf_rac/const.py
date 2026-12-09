@@ -65,6 +65,7 @@ CONF_SERVICE_DATA_REQUESTS = "service_data_requests"
 # Superseded by CONF_STATUS_REQUEST_MODE and read only to carry entries written
 # by 2026.9.9-beta2..beta6 forward. True there means what "echo" means now.
 CONF_CARRY_POWER_STATE = "carry_power_state"
+CONF_LIMIT_SETPOINT = "limit_setpoint"
 ATTR_DEVICE_ID = "device_id"
 ATTR_CONNECTED_ACCOUNTS = "connected_accounts"
 ATTR_UPDATED_BY = "updated_by"
