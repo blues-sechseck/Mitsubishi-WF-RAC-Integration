@@ -55,6 +55,7 @@ from .const import (
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_INDOOR_OFFSET,
+    CONF_LIMIT_SETPOINT,
     DOMAIN,
     EXTERNAL_TEMPERATURE_SOURCE_FALLBACK,
     EXTERNAL_TEMPERATURE_SOURCE_MAIN,
@@ -621,6 +622,17 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
             HVACMode.OFF if target_hvac_mode is None else target_hvac_mode
         )
         min_temp, max_temp = self._displayed_setpoint_range(target_hvac_mode)
+
+        # min_temp/max_temp advertise the union over every mode, so a client
+        # that stays inside them can still miss this mode's own range: 31 in
+        # heating, 10 in cooling. Refusing that leaves the unit on the setpoint
+        # it had before, which may be a standby one. With the option on, the
+        # value goes to the mode's nearest limit instead. A value outside the
+        # advertised range is refused either way.
+        if self.coordinator.options.get(CONF_LIMIT_SETPOINT, False):
+            advertised_min, advertised_max = self._advertised_range()
+            if advertised_min <= set_temp <= advertised_max:
+                set_temp = max(min_temp, min(max_temp, set_temp))
 
         # Naming the mode is the whole message: the range depends on it, and
         # an automation that sets a setpoint before switching mode gets
