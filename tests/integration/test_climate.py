@@ -1227,7 +1227,7 @@ async def test_a_home_leave_unit_sends_a_low_heating_setpoint_as_a_plain_setpoin
     }
 
 
-async def test_a_unit_without_home_leave_still_refuses_a_low_heating_setpoint(device):
+async def test_a_unit_without_home_leave_raises_a_low_heating_setpoint(device):
     device.airco.Capabilities = replace(
         device.airco.Capabilities, vacant_property=False, preset_temp_range_2=False
     )
@@ -1236,11 +1236,11 @@ async def test_a_unit_without_home_leave_still_refuses_a_low_heating_setpoint(de
     device.async_queue_command = AsyncMock()
     entity = AircoClimate(device)
 
-    with pytest.raises(ServiceValidationError) as refused:
-        await entity.async_set_temperature(temperature=17.0)
+    await entity.async_set_temperature(temperature=17.0)
 
-    assert refused.value.translation_key == "temperature_below_minimum"
-    device.async_queue_command.assert_not_awaited()
+    assert device.async_queue_command.call_args.args[0] == {
+        AirconCommands.PresetTemp: 18.0
+    }
 
 
 async def test_the_offset_moves_the_home_leave_range_with_it(device):
@@ -1299,3 +1299,36 @@ def test_temperatures_use_native_attrs_when_gate_is_open(device, monkeypatch):
 
     assert entity._attr_native_target_temperature is None
     assert entity._attr_native_current_temperature is None
+
+
+@pytest.mark.parametrize(
+    ("hvac_mode", "asked", "sent"),
+    [
+        pytest.param(HVACMode.HEAT, 30.5, 30.0, id="above heating"),
+        pytest.param(HVACMode.HEAT, 31.0, 30.0, id="cooling top in heating"),
+        pytest.param(HVACMode.COOL, 10.0, 16.0, id="heating floor in cooling"),
+        pytest.param(HVACMode.HEAT, 13.0, 13.0, id="inside the range"),
+        pytest.param(HVACMode.HEAT, 34.0, None, id="outside advertised"),
+    ],
+)
+async def test_a_setpoint_the_mode_cannot_hold_goes_to_its_limit(
+    device, hvac_mode, asked, sent
+):
+    """The card offers the union of all modes; a boost to max_temp must still land."""
+    device.airco.Capabilities = replace(
+        device.airco.Capabilities, vacant_property=True, preset_temp_range_2=False
+    )
+    device.async_queue_command = AsyncMock()
+    entity = AircoClimate(device)
+
+    call = entity.async_set_temperature(temperature=asked, hvac_mode=hvac_mode)
+    if sent is None:
+        with pytest.raises(ServiceValidationError):
+            await call
+        device.async_queue_command.assert_not_awaited()
+    else:
+        await call
+        assert (
+            device.async_queue_command.call_args.args[0][AirconCommands.PresetTemp]
+            == sent
+        )
