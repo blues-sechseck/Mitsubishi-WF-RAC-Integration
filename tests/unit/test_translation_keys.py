@@ -84,6 +84,8 @@ def test_sections_cover_every_field_the_options_form_shows():
         config_flow.CONF_OVERSHOOT_COOL,
         config_flow.CONF_OVERSHOOT_DRY,
         config_flow.CONF_OVERSHOOT_HEAT,
+        config_flow.CONF_PREDICTIVE_HEATING,
+        config_flow.CONF_PREDICTIVE_HEATING_MAX,
         config_flow.CONF_TARGET_OFFSET,
         config_flow.CONF_TARGET_OFFSET_COOL,
         config_flow.CONF_TARGET_OFFSET_HEAT,

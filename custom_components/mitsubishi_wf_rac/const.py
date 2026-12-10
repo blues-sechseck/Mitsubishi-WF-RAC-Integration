@@ -146,6 +146,8 @@ OPERATION_MODE_DRY = 4
 CONF_OVERSHOOT_COOL = "overshoot_cool"
 CONF_OVERSHOOT_HEAT = "overshoot_heat"
 CONF_OVERSHOOT_DRY = "overshoot_dry"
+CONF_PREDICTIVE_HEATING = "predictive_heating"
+CONF_PREDICTIVE_HEATING_MAX = "predictive_heating_max"
 # The heating band measured on one unit needs 3.0 on its own, which is what the
 # field used to allow in total. The bound is here to catch a typo: the room
 # temperature byte carries -29..51.6 °C, so a correction this size only leaves

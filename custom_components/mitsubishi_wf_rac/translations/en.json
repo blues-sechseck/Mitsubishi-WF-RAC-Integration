@@ -148,6 +148,17 @@
               "overshoot_heat": "The same for heating, and in heat mode only: positive if the room ends up above your setting, negative if it stops short of it."
             }
           },
+          "predictive_heating": {
+            "name": "Predictive Overshoot Compensation (experimental)",
+            "data": {
+              "predictive_heating": "Enable predictive overshoot compensation",
+              "predictive_heating_max": "Maximum predictive overshoot compensation"
+            },
+            "data_description": {
+              "predictive_heating": "Temporarily raises the room temperature sent to the unit as the room warms towards the target in Heat mode. This is separate from the fixed Heating overshoot setting.",
+              "predictive_heating_max": "Maximum extra correction. The default is 1.5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Setpoint offsets",
             "description": "Change the setting sent to the unit while the card keeps showing yours. With a source in use the overshoot above is the better lever, and setting both applies both.",
@@ -338,6 +349,9 @@
       },
       "indoor_humidity": {
         "name": "Humidity"
+      },
+      "predictive_compensation": {
+        "name": "Predictive compensation"
       },
       "setpoint_compensation": {
         "name": "Setpoint compensation"
