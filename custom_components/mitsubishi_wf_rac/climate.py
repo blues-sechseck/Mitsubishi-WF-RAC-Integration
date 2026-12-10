@@ -55,7 +55,6 @@ from .const import (
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_INDOOR_OFFSET,
-    CONF_LIMIT_SETPOINT,
     DOMAIN,
     EXTERNAL_TEMPERATURE_SOURCE_FALLBACK,
     EXTERNAL_TEMPERATURE_SOURCE_MAIN,
@@ -587,9 +586,8 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
 
         The union of every mode's own range, each carrying its target offset
         since that is the number the card shows. It is also the range a
-        setpoint is accepted in: the Home Leave temperatures are part of the
-        per-mode ranges on units that have Home Leave, so nothing the card
-        offers is refused afterwards.
+        setpoint is accepted in: a value the current mode cannot hold goes to
+        that mode's nearest limit instead of being refused.
         """
         return self._displayed_setpoint_range(None)
 
@@ -623,22 +621,17 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         )
         min_temp, max_temp = self._displayed_setpoint_range(target_hvac_mode)
 
-        # min_temp/max_temp advertise the union over every mode, so a client
-        # that stays inside them can still miss this mode's own range: 31 in
-        # heating, 10 in cooling. Refusing that leaves the unit on the setpoint
-        # it had before, which may be a standby one. With the option on, the
-        # value goes to the mode's nearest limit instead. A value outside the
-        # advertised range is refused either way.
-        if self.coordinator.options.get(CONF_LIMIT_SETPOINT, False):
-            advertised_min, advertised_max = self._advertised_range()
-            if advertised_min <= set_temp <= advertised_max:
-                set_temp = max(min_temp, min(max_temp, set_temp))
+        # min_temp/max_temp advertise the union over every mode, so the card
+        # and clients that boost to max_temp offer values this mode cannot
+        # hold: 31 in heating, 10 in cooling. Refusing them would leave the
+        # unit on its previous setpoint, which may be a standby one, so a value
+        # inside the advertised range goes to the mode's nearest limit. Only a
+        # value outside it - which Home Assistant normally rejects before the
+        # entity sees the call - is refused below.
+        advertised_min, advertised_max = self._advertised_range()
+        if advertised_min <= set_temp <= advertised_max:
+            set_temp = max(min_temp, min(max_temp, set_temp))
 
-        # Naming the mode is the whole message: the range depends on it, and
-        # an automation that sets a setpoint before switching mode gets
-        # measured against the mode it is leaving. Saying so - and that
-        # hvac_mode belongs in the same call - is the difference between a
-        # rejection and a fix.
         if set_temp < min_temp:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,

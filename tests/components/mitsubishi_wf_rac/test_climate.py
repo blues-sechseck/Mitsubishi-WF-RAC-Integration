@@ -594,16 +594,17 @@ async def test_every_operation_mode_maps_to_an_hvac_mode(
 
 @pytest.mark.parametrize("aircon_fields", [model(2)])
 @pytest.mark.usefixtures("init_integration")
-async def test_temperature_below_the_units_range_is_refused(
-    hass: HomeAssistant,
+async def test_a_setpoint_below_the_heating_floor_goes_to_the_floor(
+    hass: HomeAssistant, mock_repository: MagicMock
 ) -> None:
-    """The floor depends on the mode, and naming it is the whole message."""
-    with pytest.raises(ServiceValidationError, match="heat"):
-        await _call(
-            hass,
-            SERVICE_SET_TEMPERATURE,
-            {ATTR_TEMPERATURE: 17.0, ATTR_HVAC_MODE: HVACMode.HEAT},
-        )
+    """17 is inside the advertised range through cooling, but heating starts at 18."""
+    await _call(
+        hass,
+        SERVICE_SET_TEMPERATURE,
+        {ATTR_TEMPERATURE: 17.0, ATTR_HVAC_MODE: HVACMode.HEAT},
+    )
+
+    assert _sent(mock_repository)[AirconCommands.PresetTemp] == 18.0
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -767,21 +768,27 @@ async def test_the_advertised_range_spans_every_mode(hass: HomeAssistant) -> Non
 
 
 @pytest.mark.parametrize(
-    ("aircon_fields", "temperature"),
+    ("aircon_fields", "temperature", "sent"),
     [
-        pytest.param(WIDE_RANGE_HEATING, 33.0, id="the cooling ceiling while heating"),
         pytest.param(
-            {**model(3), **RUNNING_COOL}, 10.0, id="the heating floor while cooling"
+            WIDE_RANGE_HEATING, 33.0, 30.0, id="the cooling ceiling while heating"
+        ),
+        pytest.param(
+            {**model(3), **RUNNING_COOL},
+            10.0,
+            16.0,
+            id="the heating floor while cooling",
         ),
     ],
 )
 @pytest.mark.usefixtures("init_integration")
-async def test_a_setpoint_outside_the_running_mode_is_refused(
-    hass: HomeAssistant, temperature: float
+async def test_a_setpoint_outside_the_running_mode_goes_to_its_limit(
+    hass: HomeAssistant, mock_repository: MagicMock, temperature: float, sent: float
 ) -> None:
     """A setpoint is held to its mode's own range."""
-    with pytest.raises(ServiceValidationError):
-        await _call(hass, SERVICE_SET_TEMPERATURE, {ATTR_TEMPERATURE: temperature})
+    await _call(hass, SERVICE_SET_TEMPERATURE, {ATTR_TEMPERATURE: temperature})
+
+    assert _sent(mock_repository)[AirconCommands.PresetTemp] == sent
 
 
 @pytest.mark.parametrize("aircon_fields", [RUNNING_HEAT])
@@ -800,23 +807,37 @@ async def test_a_combined_call_is_measured_against_the_mode_it_switches_to(
 
 
 @pytest.mark.parametrize(
-    ("aircon_fields", "temperature"),
+    ("aircon_fields", "temperature", "sent"),
     [
-        pytest.param(model(2), 17.0, id="below_the_heating_floor"),
-        pytest.param(model(3), 9.0, id="below_the_wide_heating_floor"),
-        pytest.param(model(3), 32.0, id="above_the_heating_ceiling"),
+        pytest.param(model(2), 17.0, 18.0, id="below_the_heating_floor"),
+        pytest.param(model(3), 32.0, 30.0, id="above_the_heating_ceiling"),
     ],
 )
 @pytest.mark.usefixtures("init_integration")
 async def test_a_setpoint_is_measured_against_the_mode_being_switched_to(
-    hass: HomeAssistant, temperature: float
+    hass: HomeAssistant, mock_repository: MagicMock, temperature: float, sent: float
 ) -> None:
     """While off, the union range would pass values the target mode does not take."""
+    await _call(
+        hass,
+        SERVICE_SET_TEMPERATURE,
+        {ATTR_TEMPERATURE: temperature, ATTR_HVAC_MODE: HVACMode.HEAT},
+    )
+
+    assert _sent(mock_repository)[AirconCommands.PresetTemp] == sent
+
+
+@pytest.mark.parametrize("aircon_fields", [model(3)])
+@pytest.mark.usefixtures("init_integration")
+async def test_a_setpoint_outside_the_advertised_range_is_refused(
+    hass: HomeAssistant,
+) -> None:
+    """Only a value no mode offers is refused, and nothing reaches the unit."""
     with pytest.raises(ServiceValidationError):
         await _call(
             hass,
             SERVICE_SET_TEMPERATURE,
-            {ATTR_TEMPERATURE: temperature, ATTR_HVAC_MODE: HVACMode.HEAT},
+            {ATTR_TEMPERATURE: 9.0, ATTR_HVAC_MODE: HVACMode.HEAT},
         )
 
 

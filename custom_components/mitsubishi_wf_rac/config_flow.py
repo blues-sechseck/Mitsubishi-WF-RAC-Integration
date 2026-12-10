@@ -42,7 +42,6 @@ from .const import (
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
     CONF_FIRMWARE_UPDATE_CHECK,
     CONF_INDOOR_OFFSET,
-    CONF_LIMIT_SETPOINT,
     CONF_OPERATOR_ID,
     CONF_OUTDOOR_OFFSET,
     CONF_OVERSHOOT_COOL,
@@ -715,7 +714,6 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             CONF_AVAILABILITY_RETRY_LIMIT,
             CONF_FIRMWARE_UPDATE_CHECK,
             CONF_SERVICE_DATA_REQUESTS,
-            CONF_LIMIT_SETPOINT,
             CONF_EXTERNAL_TEMPERATURE_SOURCE,
             CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
             CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET,
@@ -961,10 +959,6 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                     vol.Required(
                         CONF_SERVICE_DATA_REQUESTS,
                         default=options.get(CONF_SERVICE_DATA_REQUESTS, True),
-                    ): bool,
-                    vol.Required(
-                        CONF_LIMIT_SETPOINT,
-                        default=options.get(CONF_LIMIT_SETPOINT, False),
                     ): bool,
                     **sections,
                     # Collapsed once a source is in use: the overshoot above is
