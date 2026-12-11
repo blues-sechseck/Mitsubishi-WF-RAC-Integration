@@ -11,7 +11,6 @@ from typing import Any, Final
 from pywfrac import (
     MIN_TIME_BETWEEN_REQUESTS,
     REQUEST_TIMEOUT,
-    SERVICE_DATA_BUDGET,
     SERVICE_DATA_CODES,
     SERVICE_DATA_INDOOR_COIL_RAW,
     SERVICE_DATA_SILENT_OPERATION,
@@ -70,6 +69,7 @@ from .service_data import (
     SERVICE_DATA_PIGGYBACK_CODES,
     ResearchData,
     ServiceDataChannel,
+    create_size_store,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -234,7 +234,9 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # trimming that command's lease - see service_data_stamp_backdate().
         self._last_command_at: datetime | None = None
         self.foreign_writers = ForeignWriterWatch(self)
-        self.service_data = ServiceDataChannel(self)
+        self.service_data = ServiceDataChannel(
+            self, create_size_store(hass, config_entry.entry_id)
+        )
         self.research_data = ResearchData()
         self.defrost_trace = DefrostTrace(create_store(hass, config_entry.entry_id))
         self._silent_operation_lock = asyncio.Lock()
@@ -454,6 +456,10 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             await self.defrost_trace.async_flush()
         except Exception:  # pylint: disable=broad-except
             _LOGGER.debug("Could not store the defrost trace", exc_info=True)
+        try:
+            await self.service_data.async_flush()
+        except Exception:  # pylint: disable=broad-except
+            _LOGGER.debug("Could not store the request size", exc_info=True)
         # A flush that has taken its parameters lets go of its pending slot,
         # so that alone leaves nothing to cancel: the send finishes afterwards
         # and publishes to entities that are gone, over the one connection the
@@ -490,6 +496,10 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
     def external_temperature_applied(self) -> bool:
         """Whether the unit is currently regulating on a value we supplied."""
         return self.external_temperature.applied
+
+    def subscribed_service_data_codes(self) -> tuple[int, ...]:
+        """Operation-data codes currently subscribed, for the channel's rotation."""
+        return self._subscribed_service_data_codes()
 
     def _subscribed_service_data_codes(self) -> tuple[int, ...]:
         """Operation-data codes currently subscribed, sorted.
@@ -570,6 +580,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             # ever there when somebody is already collecting a log.
             _LOGGER.debug("[%s] reports firmware %s", self.device_name, firmware)
         self._firmware = firmware
+        self.service_data.note_firmware(firmware)
 
         self.firmware_check.record_local(
             response.get("firmType"), (response.get("wireless") or {}).get("firmVer")
@@ -718,7 +729,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # refusal has one suspect.
         if research and not paused:
             research_codes = self.research_data.request_codes(
-                SERVICE_DATA_BUDGET - len(regular_codes),
+                self.service_data.limit - len(regular_codes),
                 allow_untested=not self.service_data.has_unproven(regular_codes),
             )
         # A pinned or rotating research code may also be a regular one.

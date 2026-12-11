@@ -195,6 +195,7 @@ async def test_options_flow_reloads_itself(hass: HomeAssistant):
         async_hand_back_room_sensor=AsyncMock(),
         async_read_home_leave_mode_once=AsyncMock(),
         defrost_trace=MagicMock(async_load=AsyncMock()),
+        service_data=MagicMock(async_load=AsyncMock()),
     )
     with (
         patch(

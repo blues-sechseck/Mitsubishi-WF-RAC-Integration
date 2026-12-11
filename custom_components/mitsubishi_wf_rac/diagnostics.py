@@ -65,6 +65,11 @@ async def async_get_config_entry_diagnostics(
         # Codes the unit refuses more often than the rest, and how far each
         # one's interval has been stretched because of it.
         "service_data_stretch": device.service_data.stretch_summary(),
+        # How many codes one request may carry on this unit: learned from its
+        # refusals, so a report says what the system tolerates.
+        "service_data_budget": device.service_data.budget_summary(),
+        # What this integration has asked of the unit since it was set up.
+        "service_data_load": device.service_data.load_summary(),
         "aircon": asdict(device.airco),
         # Kept across restarts: the raw frames around every detected defrost
         # and which signal fired, to check the detection against other units.
