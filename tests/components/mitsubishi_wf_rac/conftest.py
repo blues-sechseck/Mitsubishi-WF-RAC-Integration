@@ -29,11 +29,11 @@ from homeassistant.core import HomeAssistant
 
 from . import AIRCO_ID, ENTRY_DATA
 
-# --- Not part of core's suite -------------------------------------------------
-# Core's tests drive pywfrac's async_* methods. This integration still calls the
-# older ones (get_aircon_stats, send_airco_command, update_account_info,
+# --- Adapter to the integration's library calls ------------------------------
+# These tests drive pywfrac's async_* methods. This integration calls the older
+# ones (get_aircon_stats, send_airco_command, update_account_info,
 # del_account_info), so the mock answers those by delegating to the async_*
-# mock core's tests configure. Everything below exists only for that.
+# mock the tests configure. Everything below exists only for that.
 
 _TOKENS: dict[str, Aircon] = {}
 
@@ -55,7 +55,7 @@ class _TokenParser(RacParser):
 
 
 def _recording_build_command(repository: MagicMock):
-    """Keep the parameters of the command being built, as core's mock sees them."""
+    """Keep the parameters of the command being built, as the async mock sees them."""
     original = Device._build_command  # noqa: SLF001
 
     def build(self: Device, params: dict[AirconCommands, Any]) -> AirconStat:
@@ -82,15 +82,16 @@ def _wire_legacy_api(repository: MagicMock, aircon_stat: dict[str, Any]) -> None
         if set(repository.pending_params) == {
             AirconCommands.HomeLeaveModeStatusRequest
         }:
-            # Setup reads Home Leave once so away heating can follow it; core
-            # has no such frame, and counting it would shift every send count.
+            # Setup reads Home Leave once so away heating can follow it; the
+            # tests count no such frame, and counting it would shift every
+            # send count.
             return _token(base)
         try:
             aircon = await repository.async_send_command(
                 airco_id, base, repository.pending_params
             )
         except WfRacAccountTableFullError as ex:
-            # Core's library registers and retries inside the call; here the
+            # The async API registers and retries inside the call; here the
             # integration does, so the same refusal comes back as result 2 of
             # the write and then of the registration.
             table_full.append(ex)
