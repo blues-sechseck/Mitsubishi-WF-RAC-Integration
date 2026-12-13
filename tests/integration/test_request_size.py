@@ -5,6 +5,8 @@ import json
 import logging
 from unittest.mock import AsyncMock
 
+from aiohttp import ClientConnectorError, ClientOSError
+from aiohttp.client_reqrep import ConnectionKey
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -21,6 +23,8 @@ from pywfrac import (
     SERVICE_DATA_OPERATING_CURRENT,
     SERVICE_DATA_OUTDOOR_COIL_RAW,
     Aircon,
+    WfRacConnectionError,
+    WfRacMalformedResponseError,
 )
 
 from custom_components.mitsubishi_wf_rac import (
@@ -268,6 +272,58 @@ async def test_a_settled_request_counts_under_its_size(platform_device, monkeypa
     assert channel.budget_summary()["sizes"] == {
         str(len(FAST_CODES)): {"requests": 1, "refused": 0}
     }
+
+
+def _connection_error(cause: Exception) -> WfRacConnectionError:
+    error = WfRacConnectionError(f"Aircon returned error: {cause}")
+    error.__cause__ = cause
+    return error
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _connection_error(TimeoutError()),
+        _connection_error(ClientOSError(104, "Connection reset by peer")),
+        WfRacMalformedResponseError("not UTF-8"),
+    ],
+    ids=["timeout", "reset", "garbled"],
+)
+async def test_a_lost_answer_counts_against_the_size(
+    platform_device, monkeypatch, error
+):
+    """An overloaded unit loses or garbles answers long before it refuses."""
+    channel = platform_device.service_data
+    monkeypatch.setattr(
+        service_data_module, "SERVICE_DATA_REQUEST_OFFSET", timedelta(0)
+    )
+    _prove(channel, *FAST_CODES)
+    platform_device.set_airco = AsyncMock(side_effect=error)
+
+    await channel.async_request(FAST_CODES)
+
+    assert channel.budget_summary()["sizes"] == {
+        str(len(FAST_CODES)): {"requests": 1, "refused": 1}
+    }
+
+
+async def test_a_unit_that_is_away_says_nothing_about_the_size(
+    platform_device, monkeypatch
+):
+    channel = platform_device.service_data
+    monkeypatch.setattr(
+        service_data_module, "SERVICE_DATA_REQUEST_OFFSET", timedelta(0)
+    )
+    _prove(channel, *FAST_CODES)
+    refused = ClientConnectorError(
+        ConnectionKey("10.0.0.2", 51443, False, None, None, None, None),
+        OSError(111, "Connection refused"),
+    )
+    platform_device.set_airco = AsyncMock(side_effect=_connection_error(refused))
+
+    await channel.async_request(FAST_CODES)
+
+    assert channel.budget_summary()["sizes"] == {}
 
 
 # --- storage -----------------------------------------------------------------

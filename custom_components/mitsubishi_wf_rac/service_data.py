@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any, Final
 
+from aiohttp import ClientConnectorError
 from pywfrac import (
     SERVICE_DATA_BUDGET,
     SERVICE_DATA_CODE_BY_FIELD,
@@ -45,6 +46,7 @@ from pywfrac import (
     ServiceDataRefusals,
     WfRacCommandError,
     WfRacError,
+    WfRacMalformedResponseError,
     WfRacWriteRefusedError,
     hot_start_possible,
 )
@@ -447,6 +449,22 @@ def _iso(timestamp: float) -> str:
 
 def _percent(rate: float | None) -> str:
     return "n/a" if rate is None else f"{rate:.0%}"
+
+
+def _answer_was_lost(ex: Exception) -> bool:
+    """Whether the module took the request and then lost or garbled the answer.
+
+    A timeout, a reset or a body that is no JSON, but not a connection that
+    never opened: a module that is away says nothing about the request.
+    """
+    if isinstance(ex, WfRacMalformedResponseError):
+        return True
+    if not isinstance(ex, WfRacError):
+        # KeyError, TypeError, ValueError: an answer that did not parse.
+        return True
+    return ex.__cause__ is not None and not isinstance(
+        ex.__cause__, ClientConnectorError
+    )
 
 
 def create_size_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -1354,6 +1372,14 @@ class ServiceDataChannel:
                 # with an external temperature source this request is what
                 # carries the override, and a lost one shows up only as the
                 # unit falling back to its own sensor.
+                if _answer_was_lost(ex):
+                    # A request the module took and then lost or garbled is
+                    # how an overloaded unit shows it, long before it refuses
+                    # one outright. It counts against the request size only:
+                    # it names no code.
+                    self._note_size(
+                        len(service_data_codes), refused=True, settled=settled
+                    )
                 _LOGGER.debug(
                     "Service data request failed for [%s], skipping this cycle: %s: %s",
                     self._device.device_name,
