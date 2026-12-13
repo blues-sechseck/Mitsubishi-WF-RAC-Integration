@@ -36,10 +36,8 @@ pytest
 ```
 
 All four pass on `main`. The ruff rule set in `ruff.toml` is Home Assistant
-Core's own, minus what only applies inside core itself — this integration is
-also submitted to core
-([core#181403](https://github.com/home-assistant/core/pull/181403)), and a file
-that already lints clean there arrives without a reformatting commit on top.
+Core's own, minus what only applies inside core itself, so the code reads like
+the rest of Home Assistant.
 The formatter leaves Markdown alone on purpose: the snippets in
 [`docs/wf-rac-module-reference.md`](docs/wf-rac-module-reference.md) are
 aligned in columns to be read as tables.
@@ -50,9 +48,9 @@ Three suites, and they are not interchangeable:
 
 - `tests/unit` and `tests/integration` — this repo's own. They reach into the
   coordinator and cover protocol paths nothing else does.
-- `tests/components` — core's suite, mirrored from the core PR and run from the
-  outside through `hass.states` and `hass.services`. It exists to catch drift
-  between the two trees; see [its README](tests/components/README.md).
+- `tests/components` — an outside-in suite in Home Assistant Core's test
+  style, run only through `hass.states` and `hass.services`; see
+  [its README](tests/components/README.md).
 
 CI runs the suites twice: against the current Home Assistant, and against the
 oldest one `hacs.json` claims to support. Run the second one yourself when you
@@ -60,7 +58,7 @@ touch anything that uses a recent Home Assistant helper:
 
 ```sh
 pip install -r requirements-floor.txt
-pytest --ignore=tests/components   # core's suite needs core's dev helpers
+pytest --ignore=tests/components   # needs newer test helpers
 ```
 
 A floor nothing runs against is a number, not a promise.
