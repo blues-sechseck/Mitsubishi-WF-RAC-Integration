@@ -290,6 +290,13 @@ handshake blocks that thread: a client that connects and sends nothing stalls
 every other request for about 18 s until keepalive gives up. `[FW]` (029 image)
 Close connections promptly and do not probe the port with bare TCP connects.
 
+**Response time.** A `getAirconStat` on an idle unit comes back in about
+1.5 s, TLS handshake included. `[HW]` A request that queues behind a stalled
+connection waits out those 18 s first, so a slow answer usually means someone
+else is holding the thread, not that the unit is busy. Allow at least 20 s per
+request. A 5 s timeout gives up on a healthy unit and the retry joins the same
+queue. `[INF]`
+
 **Practical rule, confirmed in the field:** one connection at a time, at least
 **1 second** between requests, per device. `[HW]` Violating it produces dropouts
 that look like a flaky network.
