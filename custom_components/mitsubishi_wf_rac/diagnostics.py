@@ -49,6 +49,8 @@ async def async_get_config_entry_diagnostics(
             ),
             "updated_by": device.updated_by,
             "account_expires": device.account_expires,
+            # Polls an operation-data answer stood in for since setup.
+            "polls_skipped": device.polls_skipped,
             "led_status": device.led_status,
             "auto_heating": device.auto_heating,
             "port": device.port,

@@ -156,6 +156,10 @@ class ForeignWriterWatch:
         # The settings a status request was built from, kept until something
         # has been able to answer for them - see check_request_was_applied().
         self._request_baseline: dict[str, Any] | None = None
+        # Whether a poll has followed one of our status requests and found
+        # nothing applied. Until then the answer to a request cannot stand in
+        # for that poll - see request_seen_harmless.
+        self._request_seen_harmless = False
         self._until: datetime | None = None
         self._reported = False
         self._since: datetime | None = None
@@ -167,6 +171,17 @@ class ForeignWriterWatch:
         See FOREIGN_ACTIVITY_BACKOFF for what counts as recently.
         """
         return self._until is not None and dt_util.utcnow() < self._until
+
+    @property
+    def request_seen_harmless(self) -> bool:
+        """Whether this unit has been seen leaving a status request unapplied.
+
+        Set by the first poll that reads a request's baseline and finds
+        nothing cleared. A unit that applies the request shows it a poll
+        later rather than in the answer, so the poll after a request
+        may only be left out once this unit has had one checked.
+        """
+        return self._request_seen_harmless
 
     def note_write(self, *, could_move_a_setting: bool) -> None:
         """Record that a write of ours succeeded, for the next poll to read.
@@ -255,7 +270,7 @@ class ForeignWriterWatch:
         self._since = None
         return span
 
-    def detect(self, expires: Any) -> None:
+    def detect(self, expires: Any, *, from_write_answer: bool = False) -> None:
         """Notice when someone else has written to the unit, from `expires`.
 
         The module reports the moment its 60-second write lock lapses, and
@@ -283,6 +298,11 @@ class ForeignWriterWatch:
         did hides behind our own write, and this poll says nothing. The next
         one catches them as soon as they act again, which for anyone actually
         using the app is seconds away.
+
+        from_write_answer: `expires` comes from the answer to our own status
+        request, read in place of a poll. That answer is the module's cached
+        state, so the request's baseline is left for a real poll or for the
+        next request's answer to check.
         """
         wrote = self._wrote_since_last_poll
         self._wrote_since_last_poll = False
@@ -320,11 +340,16 @@ class ForeignWriterWatch:
         # this detector exists for. What is asked here is narrower - could a
         # write, ours or anyone's, have moved a setting in this gap?
         self._note_unexpected_settings(wrote_settings or (expires_moved and not wrote))
-        # After the settings diff, because the poll that carries the evidence
-        # is the one that has just refreshed the state it is read from.
-        baseline = self._request_baseline
-        self._request_baseline = None
-        self.check_request_was_applied(baseline)
+        if not from_write_answer:
+            # After the settings diff, because the poll that carries the
+            # evidence is the one that has just refreshed the state it is read
+            # from.
+            baseline = self._request_baseline
+            self._request_baseline = None
+            mode = self._device.status_request_mode
+            self.check_request_was_applied(baseline)
+            if baseline is not None and self._device.status_request_mode == mode:
+                self._request_seen_harmless = True
         self._report()
 
     def _note_foreign_write(self, evidence: str) -> None:

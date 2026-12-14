@@ -1,0 +1,164 @@
+"""When the answer to an operation-data request stands in for the next poll."""
+
+import base64
+from unittest.mock import AsyncMock
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pywfrac import AirconCommands, WfRacWriteRefusedError, WriteAnswer
+
+from custom_components.mitsubishi_wf_rac.const import (
+    CONF_STATUS_REQUEST_MODE,
+    DOMAIN,
+    STATUS_REQUEST_ECHO,
+)
+from custom_components.mitsubishi_wf_rac.coordinator import Device
+from tests.unit.live_captures import LIVE_CAPTURES
+
+ON_COOL_PAYLOAD, _ = LIVE_CAPTURES["on_cool"]
+
+
+def _poll_answer(expires: int) -> dict:
+    return {
+        "numOfAccount": 1,
+        "airconStat": ON_COOL_PAYLOAD,
+        "updatedBy": "local",
+        "expires": expires,
+    }
+
+
+async def _echo(_airco_id, command, **_kwargs):
+    """Answer a write with the state block it carried, as the module does."""
+    raw = base64.b64decode(command)
+    content = [(b - 256) if b > 127 else b for b in raw][25:43]
+    body = bytes(b & 0xFF for b in [0] * 21 + content + [0, 0])
+    return base64.b64encode(body).decode()
+
+
+@pytest.fixture
+async def device(hass):
+    dev = Device(
+        hass,
+        MockConfigEntry(domain=DOMAIN),
+        "Test AC",
+        "127.0.0.1",
+        51443,
+        "device-id",
+        "operator-id",
+        "airco-id",
+    )
+    dev._api = AsyncMock()
+    dev._api.send_airco_command = AsyncMock(side_effect=_echo)
+    yield dev
+    await dev.async_shutdown()
+
+
+async def _poll(device, expires: int) -> None:
+    device._api.get_aircon_stats.reset_mock()
+    device._api.get_aircon_stats.return_value = _poll_answer(expires)
+    await device._async_update_data()
+
+
+async def _status_request(device, expires: int | None) -> None:
+    device._api.last_write_answer = WriteAnswer(
+        expires=expires, timestamp=None, sent_timestamp=None
+    )
+    await device.set_airco(
+        {}, log_failure=False, is_status_request=True, retry_when_locked=False
+    )
+
+
+async def _seen_harmless(device) -> None:
+    """One request followed by a real poll that finds nothing applied."""
+    await _poll(device, 1_000)
+    await _status_request(device, 1_010)
+    await _poll(device, 1_010)
+    assert device.foreign_writers.request_seen_harmless
+
+
+async def test_an_answered_request_stands_in_for_the_next_poll(device):
+    await _seen_harmless(device)
+    await _status_request(device, 1_070)
+
+    await _poll(device, 1_070)
+
+    device._api.get_aircon_stats.assert_not_awaited()
+    assert device.polls_skipped == 1
+    assert device.account_expires == 1_070
+    assert device.foreign_activity is False
+
+
+async def test_never_two_polls_skipped_in_a_row(device):
+    """The poll is also what refreshes account and firmware fields."""
+    await _seen_harmless(device)
+    await _status_request(device, 1_070)
+    await _poll(device, 1_070)
+    await _status_request(device, 1_130)
+
+    await _poll(device, 1_130)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+    assert device.polls_skipped == 1
+
+
+async def test_no_skip_before_a_request_was_seen_left_unapplied(device):
+    """A unit that applies the request shows it a poll later, not in the answer."""
+    await _poll(device, 1_000)
+    await _status_request(device, 1_010)
+
+    await _poll(device, 1_010)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+
+
+async def test_no_skip_after_a_real_command(device):
+    await _seen_harmless(device)
+    await device.set_airco({AirconCommands.PresetTemp: 22.0})
+    await _status_request(device, 1_070)
+
+    await _poll(device, 1_070)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+
+
+async def test_no_skip_when_the_answer_has_no_expires(device):
+    await _seen_harmless(device)
+    await _status_request(device, None)
+
+    await _poll(device, 1_070)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+
+
+async def test_no_skip_on_a_unit_whose_request_carries_its_state(device, hass):
+    await _seen_harmless(device)
+    entry = device.config_entry
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_STATUS_REQUEST_MODE: STATUS_REQUEST_ECHO}
+    )
+    device.adopt_status_request_mode(STATUS_REQUEST_ECHO)
+    assert device.status_request_carries_state
+    await _status_request(device, 1_070)
+
+    await _poll(device, 1_070)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+
+
+async def test_a_foreign_write_after_a_skipped_poll_is_still_caught(device):
+    """Under V1 the app's lock refuses our next request; the poll then runs."""
+    await _seen_harmless(device)
+    await _status_request(device, 1_015)
+    await _poll(device, 1_015)
+    assert device.polls_skipped == 1
+    device._api.send_airco_command = AsyncMock(
+        side_effect=WfRacWriteRefusedError("result 1")
+    )
+    with pytest.raises(WfRacWriteRefusedError):
+        await _status_request(device, None)
+
+    await _poll(device, 1_105)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+    assert device.foreign_activity is True
