@@ -57,6 +57,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, MIN_TIME_BETWEEN_UPDATES
+from .outdoor_group import OUTDOOR_UNIT_CODES, fingerprint_of, get_tracker
 
 if TYPE_CHECKING:
     from .coordinator import Device
@@ -1224,6 +1225,31 @@ class ServiceDataChannel:
             limit.total_seconds(),
         )
 
+    def _note_outdoor_readings(self, requested: tuple[int, ...]) -> None:
+        """Pass the outdoor-unit readings just received on for grouping.
+
+        Only when the request asked for all of them: a reading carried forward
+        from an earlier answer would be compared as if it were current.
+        """
+        airco = self._device.airco
+        if (
+            airco is None
+            or self._last_response is None
+            or not OUTDOOR_UNIT_CODES.issubset(requested)
+        ):
+            return
+        get_tracker(self._device.hass).note(
+            self._device.entry_id,
+            fingerprint_of(
+                airco.CompressorFrequencyRaw,
+                airco.OperatingCurrentRaw,
+                airco.HotGasTempRaw,
+                airco.OutdoorCoilRaw,
+                airco.OutdoorTemp,
+            ),
+            self._last_response,
+        )
+
     async def async_request(
         self,
         service_data_codes: tuple[int, ...],
@@ -1293,6 +1319,8 @@ class ServiceDataChannel:
                 # first attempt's refusal (HTTP-level, "too close to another
                 # request") says nothing about the codes in it.
                 self.note_request(service_data_codes, refused=False, settled=settled)
+                if self.last_response != answered_before:
+                    self._note_outdoor_readings(service_data_codes)
                 self.note_offset_survived()
                 self._note_request_answered(during_pause=during_pause)
                 # Notify, but deliberately not through async_set_updated_data():

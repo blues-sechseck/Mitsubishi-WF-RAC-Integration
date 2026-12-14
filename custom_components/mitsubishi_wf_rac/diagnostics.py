@@ -7,6 +7,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import MitsubishiWfRacConfigEntry
+from .outdoor_group import get_tracker
 from .sensor import is_prerelease_build
 
 # These values let a third party identify or control a unit, so diagnostic
@@ -70,6 +71,24 @@ async def async_get_config_entry_diagnostics(
         "service_data_budget": device.service_data.budget_summary(),
         # What this integration has asked of the unit since it was set up.
         "service_data_load": device.service_data.load_summary(),
+        # Other units whose outdoor-unit readings agree with this one's, which
+        # shows whether they hang on the same outdoor unit.
+        "outdoor_group": {
+            "units": [
+                {
+                    "title": (
+                        other.title
+                        if (other := hass.config_entries.async_get_entry(other_id))
+                        else "(removed)"
+                    ),
+                    "matches": stats.matches,
+                    "mismatches": stats.mismatches,
+                    "distinct_compressor_values": len(stats.frequencies),
+                    "verdict": stats.verdict,
+                }
+                for other_id, stats in get_tracker(hass).summary(entry.entry_id).items()
+            ]
+        },
         "aircon": asdict(device.airco),
         # Kept across restarts: the raw frames around every detected defrost
         # and which signal fired, to check the detection against other units.

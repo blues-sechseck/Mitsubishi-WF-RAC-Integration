@@ -52,6 +52,7 @@ from .foreign_writers import (
     request_stops_unit_issue_id,
     status_request_unsupported_issue_id,
 )
+from .outdoor_group import get_tracker
 from .reduced_status import (
     async_remove_unsupported_entities,
     external_temperature_unsupported_issue_id,
@@ -461,6 +462,7 @@ async def async_unload_entry(
         await data.device.async_shutdown()
 
     if unload_ok:
+        get_tracker(hass).remove(entry.entry_id)
         _LOGGER.info("Unloaded entry for device [%s]", entry.title)
     else:
         _LOGGER.warning("Failed to unload entry for device [%s]", entry.title)

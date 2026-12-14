@@ -1,6 +1,7 @@
 """Tests for the diagnostics download."""
 
 from dataclasses import fields
+from datetime import datetime
 import json
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -13,6 +14,7 @@ from custom_components.mitsubishi_wf_rac.diagnostics import (
     TO_REDACT,
     async_get_config_entry_diagnostics,
 )
+from custom_components.mitsubishi_wf_rac.outdoor_group import Fingerprint, get_tracker
 from homeassistant.const import CONF_HOST
 
 
@@ -75,6 +77,13 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
     )
     entry.runtime_data = MitsubishiWfRacData(device)
 
+    other = MockConfigEntry(domain=DOMAIN, title="Living room")
+    other.add_to_hass(hass)
+    tracker = get_tracker(hass)
+    fingerprint = Fingerprint(4293, 10, 14, 26, 6.5)
+    tracker.note(entry.entry_id, fingerprint, datetime(2026, 1, 1, 12, 0, 0))
+    tracker.note(other.entry_id, fingerprint, datetime(2026, 1, 1, 12, 0, 5))
+
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     serialized = json.dumps(diagnostics)
 
@@ -102,6 +111,17 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
         "half_step_active": False,
     }
     assert diagnostics["config_entry"]["version"] == 5
+    assert diagnostics["outdoor_group"] == {
+        "units": [
+            {
+                "title": "Living room",
+                "matches": 1,
+                "mismatches": 0,
+                "distinct_compressor_values": 1,
+                "verdict": "unknown",
+            }
+        ]
+    }
     assert diagnostics["service_data_breaker"] == {
         "pause_level": 0,
         "paused_until": None,
