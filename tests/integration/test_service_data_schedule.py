@@ -27,6 +27,7 @@ from pywfrac import (
     SERVICE_DATA_SILENT_OPERATION,
     Aircon,
     AirconCommands,
+    RequestSizeLimit,
     WfRacWriteRefusedError,
 )
 
@@ -81,11 +82,9 @@ def test_the_table_only_names_codes_the_parser_decodes():
     assert set(SERVICE_DATA_INTERVALS) == set(SERVICE_DATA_CODES) - {0x0C}
 
 
-def test_most_overdue_ratio_goes_first_and_never_read_codes_lead(
-    platform_device, monkeypatch
-):
-    monkeypatch.setattr(service_data_module, "SERVICE_DATA_BUDGET", 2)
+def test_most_overdue_ratio_goes_first_and_never_read_codes_lead(platform_device):
     channel = platform_device.service_data
+    channel._size = RequestSizeLimit(2)
     _read_before_send(channel, FAST, 200)  # ratio 3.3
     _read_before_send(channel, MEDIUM, 300)  # ratio 2.5
     _read_before_send(channel, SLOW, 400)  # ratio 1.3

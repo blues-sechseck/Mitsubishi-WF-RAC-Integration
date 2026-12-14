@@ -18,8 +18,9 @@ import asyncio
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 import logging
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
+from aiohttp import ClientConnectorError
 from pywfrac import (
     SERVICE_DATA_BUDGET,
     SERVICE_DATA_CODE_BY_FIELD,
@@ -41,14 +42,18 @@ from pywfrac import (
     SERVICE_DATA_SILENT_OPERATION,
     Aircon,
     AirconCommands,
+    RequestSizeLimit,
     ServiceDataRefusals,
     WfRacCommandError,
     WfRacError,
+    WfRacMalformedResponseError,
     WfRacWriteRefusedError,
     hot_start_possible,
 )
 
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, MIN_TIME_BETWEEN_UPDATES
@@ -192,6 +197,20 @@ SERVICE_DATA_INTERVALS: Final[dict[int, timedelta]] = {
     SERVICE_DATA_INTERNAL_SETPOINT: SERVICE_DATA_INTERVAL_SLOW,
 }
 
+# The learned request size is stored per config entry. A delayed save restarts
+# its timer on every call, so with a request a minute it would never fire:
+# the store is touched on a change and then every SIZE_SAVE_EVERY requests.
+SIZE_STORE_VERSION: Final = 1
+SIZE_SAVE_DELAY: Final = 60
+SIZE_SAVE_EVERY: Final = 30
+
+# Where a code sits in the request order, in intervals overdue: the codes the
+# climate entity's hvac_action reads (SERVICE_DATA_PIGGYBACK_CODES) count as
+# this much more overdue than they are, so a small request size drops sensors
+# before it drops the heating/cooling state. A bonus, not a rule: a code more
+# than this far behind still goes first, so no sensor starves.
+SERVICE_DATA_PIGGYBACK_BONUS: Final = 1.0
+
 # A code is due once it is within this much of its interval. Polls are stamped
 # when they finish and the answer lands some seconds into the cycle, so a code
 # read every 60s is a few seconds younger than 60s at the next poll as often as
@@ -261,14 +280,21 @@ def service_data_effective_interval(code: int, stretch: int = 1) -> timedelta:
     return max(base, min(base * stretch, cap))
 
 
-def service_data_expiry(code: int, stretch: int = 1) -> timedelta:
+def service_data_expiry(
+    code: int, stretch: int = 1, rotation: float = 1.0
+) -> timedelta:
     """How long a code's last value may be carried before it reads unknown.
 
     Follows the stretched interval, so a code asked less often does not go
-    unknown between its answers.
+    unknown between its answers. `rotation` is how many times its interval the
+    code really waits because more codes are due than one request carries (see
+    ServiceDataChannel.rotation()): a smaller request size must slow the sensors
+    down, not turn them unknown between their turns.
     """
     return (
-        SERVICE_DATA_EXPIRY_FACTOR * service_data_effective_interval(code, stretch)
+        SERVICE_DATA_EXPIRY_FACTOR
+        * service_data_effective_interval(code, stretch)
+        * max(rotation, 1.0)
         + SERVICE_DATA_SHORT_PAUSE_SPAN
     )
 
@@ -418,8 +444,40 @@ class ResearchData:
 # set whenever the segment arrived.
 
 
+def _iso(timestamp: float) -> str:
+    return dt_util.utc_from_timestamp(timestamp).isoformat()
+
+
 def _percent(rate: float | None) -> str:
     return "n/a" if rate is None else f"{rate:.0%}"
+
+
+def _answer_was_lost(ex: Exception) -> bool:
+    """Whether the module took the request and then lost or garbled the answer.
+
+    A timeout, a reset or a body that is no JSON, but not a connection that
+    never opened: a module that is away says nothing about the request.
+    """
+    if isinstance(ex, WfRacMalformedResponseError):
+        return True
+    if not isinstance(ex, WfRacError):
+        # KeyError, TypeError, ValueError: an answer that did not parse.
+        return True
+    return ex.__cause__ is not None and not isinstance(
+        ex.__cause__, ClientConnectorError
+    )
+
+
+def create_size_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """The store a config entry keeps its learned request size in."""
+    return Store(
+        hass, SIZE_STORE_VERSION, f"{DOMAIN}.request_size.{entry_id}", private=True
+    )
+
+
+async def async_remove_stored_size(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete the stored request size of an entry that is being removed."""
+    await create_size_store(hass, entry_id).async_remove()
 
 
 def service_data_unanswered_issue_id(entry_id: str) -> str:
@@ -435,8 +493,10 @@ def service_data_refused_issue_id(entry_id: str) -> str:
 class ServiceDataChannel:
     """Timing and health of one unit's operation-data channel."""
 
-    def __init__(self, device: Device) -> None:
-        """Bind the channel to its coordinator."""
+    def __init__(
+        self, device: Device, size_store: Store[dict[str, Any]] | None = None
+    ) -> None:
+        """Bind the channel to its coordinator; the store keeps the learned size."""
         self._device = device
         self._task: asyncio.Task[None] | None = None
         self._last_request: datetime | None = None
@@ -452,6 +512,18 @@ class ServiceDataChannel:
         # ever answered it. Memory only - a reload starts over.
         self._read: dict[int, datetime] = {}
         self._refusals = ServiceDataRefusals()
+        # How many codes one request may carry on this unit, learned from the
+        # refusals and kept per firmware (see note_firmware()).
+        self._size = RequestSizeLimit()
+        self._size_store = size_store
+        self._stored_size: dict[str, Any] | None = None
+        self._size_firmware: str | None = None
+        self._size_unsaved = 0
+        # What this load has asked of the unit since setup: memory only.
+        self._load_since = dt_util.utcnow()
+        self._load_requests = 0
+        self._load_codes = 0
+        self._load_refused = 0
         self._overdue: set[int] = set()
         self._humidity_sensor_seen = False
         # Circuit breaker: consecutive refused requests, and until when the
@@ -630,7 +702,108 @@ class ServiceDataChannel:
 
     def expiry(self, code: int) -> timedelta:
         """How long this unit's last value for the code is carried."""
-        return service_data_expiry(code, self._refusals.stretch(code))
+        return service_data_expiry(code, self._refusals.stretch(code), self.rotation())
+
+    @property
+    def limit(self) -> int:
+        """How many codes one request may carry on this unit now."""
+        return self._size.limit
+
+    async def async_load(self) -> None:
+        """Read the stored request size; note_firmware() decides whether it applies."""
+        if self._size_store is None:
+            return
+        try:
+            stored = await self._size_store.async_load()
+        except Exception:  # noqa: BLE001 - a damaged file must not stop the setup
+            return
+        if isinstance(stored, dict):
+            self._stored_size = stored
+
+    async def async_flush(self) -> None:
+        """Write the request size now, ahead of an unload."""
+        if self._size_store is not None and self._size_firmware is not None:
+            await self._size_store.async_save(self._size_to_store())
+
+    def _size_to_store(self) -> dict[str, Any]:
+        return {"firmware": self._size_firmware, "size": self._size.to_dict()}
+
+    def _schedule_size_save(self) -> None:
+        self._size_unsaved = 0
+        if self._size_store is not None and self._size_firmware is not None:
+            self._size_store.async_delay_save(self._size_to_store, SIZE_SAVE_DELAY)
+
+    def note_firmware(self, firmware: str) -> None:
+        """Tie the learned request size to the firmware the unit reports.
+
+        The first call takes over what is stored if it was learned on this
+        firmware; a different one, now or later, starts over: the limit is a
+        property of the firmware, and a new one may well lift it.
+        """
+        if not firmware or firmware == self._size_firmware:
+            return
+        first = self._size_firmware is None
+        stored, self._stored_size = self._stored_size, None
+        self._size_firmware = firmware
+        if first and stored is not None and stored.get("firmware") == firmware:
+            self._size = RequestSizeLimit.from_dict(stored.get("size"))
+            _LOGGER.debug(
+                "[%s] restored the operation-data request size limit %d",
+                self._device.device_name,
+                self._size.limit,
+            )
+            return
+        if not first or stored is not None:
+            _LOGGER.debug(
+                "[%s] firmware changed; learning the operation-data request size again",
+                self._device.device_name,
+            )
+            self._size = RequestSizeLimit()
+            self._refusals.restart_stretch_evidence()
+        self._schedule_size_save()
+
+    def budget_summary(self) -> dict[str, Any]:
+        """The learned request size, for the diagnostics."""
+        summary = self._size.summary()
+        summary["firmware"] = self._size_firmware
+        summary["sizes"] = {str(size): row for size, row in summary["sizes"].items()}
+        if summary["next_probe_at"] is not None:
+            summary["next_probe_at"] = _iso(summary["next_probe_at"])
+        if summary["last_change"] is not None:
+            summary["last_change"]["at"] = _iso(summary["last_change"]["at"])
+        return summary
+
+    def load_summary(self) -> dict[str, Any]:
+        """What this integration has asked of the unit since setup."""
+        hours = (dt_util.utcnow() - self._load_since).total_seconds() / 3600
+        return {
+            "since": self._load_since.isoformat(),
+            "requests": self._load_requests,
+            "codes": self._load_codes,
+            "refused": self._load_refused,
+            "requests_per_hour": (
+                round(self._load_requests / hours, 2) if hours > 0 else None
+            ),
+            "codes_per_hour": round(self._load_codes / hours, 2) if hours > 0 else None,
+        }
+
+    def rotation(self) -> float:
+        """How many of its intervals a code waits when not all due codes fit.
+
+        The codes subscribed ask for REQUEST_INTERVAL / interval each per poll;
+        when that adds up to more than the request size allows, the rotation by
+        overdue ratio spreads the shortfall over all of them alike.
+        """
+        airco = self._device.airco
+        demand = 0.0
+        for code in self._device.subscribed_service_data_codes():
+            only_when = SERVICE_DATA_ONLY_WHEN.get(code)
+            if self._refusals.is_suspended(code) or (
+                only_when is not None and not only_when(airco)
+            ):
+                continue
+            demand += min(1.0, SERVICE_DATA_REQUEST_INTERVAL / self.interval(code))
+        return max(1.0, demand / self._size.limit)
 
     def stretch_summary(self) -> dict[str, dict[str, float | int | None]]:
         """Per code: stretch factor, refusal rates and effective interval."""
@@ -651,6 +824,14 @@ class ServiceDataChannel:
             return float("inf")
         return (now - self._read[code]) / self.interval(code)
 
+    @staticmethod
+    def _bonus(code: int) -> float:
+        return (
+            SERVICE_DATA_PIGGYBACK_BONUS
+            if code in SERVICE_DATA_PIGGYBACK_CODES
+            else 0.0
+        )
+
     def _is_due(self, code: int, now: datetime) -> bool:
         if code in self._overdue or code not in self._read:
             return True
@@ -658,11 +839,25 @@ class ServiceDataChannel:
             self.interval(code) - SERVICE_DATA_DUE_TOLERANCE
         )
 
-    def note_request(self, requested: Iterable[int], *, refused: bool) -> None:
+    def note_request(
+        self,
+        requested: Iterable[int],
+        *,
+        refused: bool,
+        settled: bool = False,
+    ) -> None:
         """Record how a request fared, so a code the unit dislikes is asked less.
 
         Debug-logs each change of a code's interval with the rates behind it.
+        `settled` says the request held only proven, unstretched codes and went
+        out while the channel was not paused; only those count for the request
+        size, because a refusal in any other is already pinned on a code.
         """
+        requested = tuple(requested)
+        self._load_requests += 1
+        self._load_codes += len(requested)
+        self._load_refused += refused
+        self._note_size(len(requested), refused=refused, settled=settled)
         for code in self._refusals.note_request(requested, refused=refused):
             info = self._refusals.stretch_summary()[code]
             _LOGGER.debug(
@@ -676,6 +871,42 @@ class ServiceDataChannel:
                 _percent(info.rate_without),
             )
 
+    def _note_size(self, size: int, *, refused: bool, settled: bool) -> None:
+        change = self._size.note_request(
+            size,
+            refused=refused,
+            settled=settled,
+            now=dt_util.utcnow().timestamp(),
+        )
+        if settled:
+            self._size_unsaved += 1
+        if change is None:
+            if self._size_unsaved >= SIZE_SAVE_EVERY:
+                self._schedule_size_save()
+            return
+        # The code stretches were judged under the old size.
+        self._refusals.restart_stretch_evidence()
+        self._schedule_size_save()
+        _LOGGER.debug(
+            "[%s] operation-data request size limit %d -> %d (%s): refused %s "
+            "of requests at the old limit, %s of smaller ones",
+            self._device.device_name,
+            change.old,
+            change.new,
+            change.reason,
+            _percent(change.rate_big),
+            _percent(change.rate_small),
+        )
+
+    def is_settled(
+        self, regular_codes: Iterable[int], research_codes: Iterable[int]
+    ) -> bool:
+        """Whether a request with these codes tells anything about its size."""
+        return self._refusals.is_settled(regular_codes) and all(
+            self._device.research_data.states.get(code) == "ok"
+            for code in research_codes
+        )
+
     def select(
         self,
         subscribed: Iterable[int],
@@ -683,9 +914,12 @@ class ServiceDataChannel:
         *,
         need_frame: bool = False,
     ) -> tuple[int, ...]:
-        """The codes this poll's request carries, sorted, at most the budget.
+        """The codes this poll's request carries, sorted, at most the size limit.
 
-        The due codes with the largest ratio of age to interval go first. A
+        The due codes with the largest ratio of age to interval go first; the
+        codes hvac_action reads count as SERVICE_DATA_PIGGYBACK_BONUS intervals
+        more overdue, which only matters once the request size cannot carry
+        every due code. A
         code the module has never answered rides only if the request holds no
         other unproven code, and a suspect only if it holds none at all, so a
         refusal can be pinned on one code. `need_frame` is for an armed
@@ -708,9 +942,11 @@ class ServiceDataChannel:
                 or only_when(airco)
             )
         ]
-        by_overdue = sorted(candidates, key=lambda c: (-self._ratio(c, now), c))
+        by_overdue = sorted(
+            candidates, key=lambda c: (-self._ratio(c, now) - self._bonus(c), c)
+        )
         due = (code for code in by_overdue if self._is_due(code, now))
-        chosen = list(self._refusals.admit(due, SERVICE_DATA_BUDGET))
+        chosen = list(self._refusals.admit(due, self._size.limit))
         if not chosen and need_frame:
             fallback = by_overdue or sorted(subscribed)
             chosen = fallback[:1]
@@ -1061,6 +1297,8 @@ class ServiceDataChannel:
         # forward into it.
         answered_before = self.last_response
         regular_codes = tuple(c for c in service_data_codes if c not in research_codes)
+        # Judged before the request: its answer is what proves a new code.
+        settled = not during_pause and self.is_settled(regular_codes, research_codes)
         for attempt in (1, 2):
             try:
                 await self._device.set_airco(
@@ -1080,7 +1318,7 @@ class ServiceDataChannel:
                 # request answered on the retry counts once, as answered: the
                 # first attempt's refusal (HTTP-level, "too close to another
                 # request") says nothing about the codes in it.
-                self.note_request(service_data_codes, refused=False)
+                self.note_request(service_data_codes, refused=False, settled=settled)
                 if self.last_response != answered_before:
                     self._note_outdoor_readings(service_data_codes)
                 self.note_offset_survived()
@@ -1107,7 +1345,7 @@ class ServiceDataChannel:
                 # Only this refusal (result 11, the unit declining the content)
                 # is evidence against a code; a refusal for timing that
                 # survives the retry is not recorded.
-                self.note_request(service_data_codes, refused=True)
+                self.note_request(service_data_codes, refused=True, settled=settled)
                 self._note_request_refused(during_pause=during_pause, unproven=unproven)
                 # Someone else may hold the write lock. Unlike a user command
                 # this is not worth contesting: give the cycle up immediately
@@ -1162,6 +1400,14 @@ class ServiceDataChannel:
                 # with an external temperature source this request is what
                 # carries the override, and a lost one shows up only as the
                 # unit falling back to its own sensor.
+                if _answer_was_lost(ex):
+                    # A request the module took and then lost or garbled is
+                    # how an overloaded unit shows it, long before it refuses
+                    # one outright. It counts against the request size only:
+                    # it names no code.
+                    self._note_size(
+                        len(service_data_codes), refused=True, settled=settled
+                    )
                 _LOGGER.debug(
                     "Service data request failed for [%s], skipping this cycle: %s: %s",
                     self._device.device_name,
