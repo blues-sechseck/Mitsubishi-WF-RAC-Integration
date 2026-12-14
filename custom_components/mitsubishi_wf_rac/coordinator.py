@@ -25,6 +25,7 @@ from pywfrac import (
     WfRacError,
     WfRacRegistrationError,
     WfRacWriteRefusedError,
+    WriteAnswer,
 )
 
 from homeassistant.config_entries import ConfigEntry
@@ -233,6 +234,15 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # request within one lock's span of it stamps honestly instead of
         # trimming that command's lease - see service_data_stamp_backdate().
         self._last_command_at: datetime | None = None
+        # The `expires` our last answered status request reported, while that
+        # answer may still stand in for the next poll - see
+        # _status_answer_stands_in_for_poll().
+        self._status_answer_expires: int | None = None
+        # Set by whatever only a successful read can settle: a real command,
+        # a write whose answer was lost, a failed poll.
+        self._read_owed = False
+        self._poll_skipped = False
+        self._polls_skipped = 0
         self.foreign_writers = ForeignWriterWatch(self)
         self.service_data = ServiceDataChannel(
             self, create_size_store(hass, config_entry.entry_id)
@@ -560,6 +570,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             self._led_status = response.get("ledStat")
             self._auto_heating = response.get("autoHeating")
             self._record_reachable()
+            self._read_owed = False
         except (KeyError, TypeError, ValueError) as ex:
             _LOGGER.warning("Could not parse airco data", exc_info=ex)
             self._record_failed_poll(ex)
@@ -1081,6 +1092,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 )
                 confirmed = True
                 new_airco = self._parser.translate_bytes(response)
+                self._note_write_answer(is_status_request=is_status_request)
                 self.home_leave.carry_forward(new_airco)
                 self.service_data.carry_forward(new_airco)
                 self.defrost_trace.record(
@@ -1119,6 +1131,10 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 # A status request is the exception to the exception: with an
                 # external temperature in the frame the module refuses it with
                 # result 12 and still takes the write lock (#421).
+                # Whatever became of it - lost, refused, or accepted with an
+                # answer that does not decode - only a read can say.
+                self._read_owed = True
+                self._status_answer_expires = None
                 if not confirmed and (
                     not isinstance(ex, WfRacWriteRefusedError) or is_status_request
                 ):
@@ -1172,6 +1188,9 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # Before the once-per-poll guard: it is about the request's baseline,
         # not about counting the outage.
         self.foreign_writers.note_poll_failed()
+        # A write answering afterwards resets the failure count, but only a
+        # read proves the unit is back.
+        self._read_owed = True
         if self._poll_counted:
             return
         self._poll_counted = True
@@ -1233,6 +1252,63 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
     def account_expires(self) -> int | None:
         """Return the raw 'expires' timestamp reported with our registration."""
         return self._account_expires
+
+    @property
+    def polls_skipped(self) -> int:
+        """How many polls an operation-data answer has stood in for."""
+        return self._polls_skipped
+
+    def _note_write_answer(self, *, is_status_request: bool) -> None:
+        """Keep what an accepted write told us, for the next poll.
+
+        Only a status request's answer can stand in for a poll. A real
+        command is what a poll has to confirm, so it rules out the next skip
+        whatever answers after it.
+        """
+        if not is_status_request:
+            self._read_owed = True
+            self._status_answer_expires = None
+            return
+        answer = self._api.last_write_answer
+        self._status_answer_expires = (
+            answer.expires
+            if isinstance(answer, WriteAnswer) and isinstance(answer.expires, int)
+            else None
+        )
+
+    def _status_answer_stands_in_for_poll(self) -> bool:
+        """Whether the answer to our last status request makes this poll redundant.
+
+        A unit that gets an operation-data request every cycle is read and
+        written once each per minute, and the write's answer carries the same
+        state block the read would. Leaving out the read halves what the
+        module has to serve - but only where the poll had nothing left to
+        check, which rules out:
+
+        * every second poll in a row: the poll is also what refreshes the
+          account and firmware fields, and what catches a write by another
+          client in the half cycle after our request,
+        * a unit whose request carries its state, and one not yet seen to
+          leave the request unapplied - a unit that applies it shows
+          that in the poll after the request, not in its answer,
+        * a real command or a write whose answer was lost since the last
+          read, which the read confirms,
+        * a unit that has just missed a poll, whose recovery a read proves -
+          a write answering in between resets the failure count, so that
+          alone does not.
+
+        Under account management V1 another client's write also locks our
+        next request out, which then leaves the following poll to run. The
+        stand-down then starts at that poll, a cycle later than if the
+        skipped one had read.
+        """
+        return (
+            self._status_answer_expires is not None
+            and not self._poll_skipped
+            and not self._read_owed
+            and not self._parser.status_request_carries_state
+            and self.foreign_writers.request_seen_harmless
+        )
 
     @property
     def led_status(self) -> int | None:
@@ -1332,6 +1408,24 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         """
         return self._api.result_codes
 
+    def _skip_poll(self) -> None:
+        """Take the last status request's answer as this cycle's reading.
+
+        Its state block is already stored and its listeners notified; what is
+        left is what the poll would have done with `expires`.
+        """
+        expires = self._status_answer_expires
+        self._status_answer_expires = None
+        self._poll_skipped = True
+        self._polls_skipped += 1
+        _LOGGER.debug(
+            "Skipping the poll of [%s]: the operation-data answer carried its state",
+            self.device_name,
+        )
+        self.foreign_writers.detect(expires, from_write_answer=True)
+        self._account_expires = expires
+        self.maybe_request_service_data()
+
     async def _async_update_data(self) -> Aircon:
         """Update data via library.
 
@@ -1343,6 +1437,11 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # and the count has to hold for exactly one poll.
         self._poll_counted = False
         self.update_interval = MIN_TIME_BETWEEN_UPDATES
+        if self._status_answer_stands_in_for_poll():
+            self._skip_poll()
+            return self._airco
+        self._poll_skipped = False
+        self._status_answer_expires = None
         try:
             async with asyncio.timeout(POLL_TIMEOUT.total_seconds()):
                 answered = await self.update()

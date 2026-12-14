@@ -105,6 +105,7 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
         "account_management_fallback_used": False,
         "updated_by": "local",
         "account_expires": 1_725_000_000,
+        "polls_skipped": 0,
         "led_status": 1,
         "auto_heating": 0,
         "port": 51443,
