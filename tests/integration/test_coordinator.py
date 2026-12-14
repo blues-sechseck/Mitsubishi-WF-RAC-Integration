@@ -211,6 +211,18 @@ async def test_update_none_response_is_a_failed_poll(device):
     assert await device.update() is False
 
 
+@pytest.mark.parametrize("contents", ["", [], 0])
+async def test_contents_that_are_not_an_object_are_a_missed_poll(device, contents):
+    """Not a fault: one such answer must not end availability on its own."""
+    device._api.get_aircon_stats.return_value = _stats_response(ON_COOL_PAYLOAD)
+    await device.async_refresh()
+    device._api.get_aircon_stats.return_value = contents
+
+    await device.async_refresh()
+
+    assert device.last_update_success
+
+
 async def test_update_api_error_does_not_reregister(device):
     """A poll checks no account, so a failed one says nothing about eviction."""
     device._api.get_aircon_stats.side_effect = WfRacError("boom")
