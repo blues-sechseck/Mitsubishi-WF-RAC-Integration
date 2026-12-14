@@ -264,6 +264,7 @@ async def test_setup_loads_the_stored_defrost_trace(hass: HomeAssistant):
         defrost_trace=MagicMock(
             async_load=AsyncMock(side_effect=lambda: order.append("load"))
         ),
+        service_data=MagicMock(async_load=AsyncMock()),
     )
     with (
         patch(
