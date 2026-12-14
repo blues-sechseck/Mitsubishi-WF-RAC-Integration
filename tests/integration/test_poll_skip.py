@@ -18,6 +18,9 @@ from custom_components.mitsubishi_wf_rac.const import (
     STATUS_REQUEST_ECHO,
 )
 from custom_components.mitsubishi_wf_rac.coordinator import Device
+from custom_components.mitsubishi_wf_rac.foreign_writers import (
+    _could_show_applied_request,
+)
 from tests.unit.live_captures import LIVE_CAPTURES
 
 ON_COOL_PAYLOAD, _ = LIVE_CAPTURES["on_cool"]
@@ -241,5 +244,65 @@ async def test_a_request_applied_after_a_skip_is_caught_by_the_next_answer(devic
     device.adopt_status_request_mode = MagicMock()
 
     await _status_request(device, 1_130)
+
+    device.adopt_status_request_mode.assert_called_once_with(STATUS_REQUEST_ECHO)
+
+
+async def test_no_skip_after_a_write_whose_answer_does_not_decode(device):
+    """Accepted, so it may have moved `expires`, but the answer says nothing."""
+    await _seen_harmless(device)
+    await _status_request(device, 1_070)
+    device._api.send_airco_command = AsyncMock(return_value="!!not base64!!")
+    with pytest.raises(ValueError):
+        await device.set_airco({AirconCommands.PresetTemp: 22.0}, log_failure=False)
+
+    await _poll(device, 1_100)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+
+
+def test_the_setpoint_alone_does_not_make_the_fault_visible():
+    """At its floor the setpoint cannot move down, so it is not counted."""
+    before = {
+        "Operation": True,
+        "OperationMode": 0,
+        "AirFlow": 1,
+        "WindDirectionUD": 1,
+        "WindDirectionLR": 2,
+        "PresetTemp": 10.0,
+    }
+    assert not _could_show_applied_request(before)
+    assert _could_show_applied_request(before | {"AirFlow": 3})
+
+
+async def test_a_request_applied_after_a_skip_is_caught_by_the_next_real_poll(
+    device,
+):
+    """With no further request due, the baseline the skip left waits for the read."""
+    await _seen_harmless(device)
+    await _status_request(device, 1_070)
+    await _poll(device, 1_070)
+    assert device.polls_skipped == 1
+    cleared = await _echo(
+        None,
+        device._parser.to_base64(
+            device._build_command(
+                {
+                    AirconCommands.Operation: False,
+                    AirconCommands.OperationMode: 0,
+                    AirconCommands.AirFlow: 1,
+                    AirconCommands.WindDirectionUD: 1,
+                    AirconCommands.WindDirectionLR: 1,
+                }
+            )
+        ),
+    )
+    device.adopt_status_request_mode = MagicMock()
+
+    device._api.get_aircon_stats.reset_mock()
+    device._api.get_aircon_stats.return_value = _poll_answer(1_070) | {
+        "airconStat": cleared
+    }
+    await device._async_update_data()
 
     device.adopt_status_request_mode.assert_called_once_with(STATUS_REQUEST_ECHO)

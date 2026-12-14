@@ -1131,10 +1131,10 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 # A status request is the exception to the exception: with an
                 # external temperature in the frame the module refuses it with
                 # result 12 and still takes the write lock (#421).
-                if not confirmed:
-                    # Whatever became of it, only a read can say.
-                    self._read_owed = True
-                    self._status_answer_expires = None
+                # Whatever became of it - lost, refused, or accepted with an
+                # answer that does not decode - only a read can say.
+                self._read_owed = True
+                self._status_answer_expires = None
                 if not confirmed and (
                     not isinstance(ex, WfRacWriteRefusedError) or is_status_request
                 ):

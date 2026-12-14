@@ -136,15 +136,15 @@ def _could_show_applied_request(before: Mapping[str, Any]) -> bool:
 
     A unit that is off, or has most fields on their minimum already, has too
     little left to move for check_request_was_applied() to match - a clean
-    poll from there proves nothing about the request.
+    poll from there proves nothing about the request. The setpoint is not
+    counted: it matches only when it moves down, and one already at the
+    unit's floor cannot.
     """
     if not before.get("Operation"):
         return False
-    movable: int = sum(
+    movable = sum(
         1 for name, zero in EMPTY_BLOCK_SETTINGS.items() if before.get(name) != zero
     )
-    if before.get("PresetTemp") is not None:
-        movable += 1
     return movable >= EMPTY_BLOCK_MATCH_MIN
 
 
