@@ -131,6 +131,23 @@ def report_status_request_unsupported(
     )
 
 
+def _could_show_applied_request(before: Mapping[str, Any]) -> bool:
+    """Whether an applied request would have shown against these settings.
+
+    A unit that is off, or has most fields on their minimum already, has too
+    little left to move for check_request_was_applied() to match - a clean
+    poll from there proves nothing about the request.
+    """
+    if not before.get("Operation"):
+        return False
+    movable: int = sum(
+        1 for name, zero in EMPTY_BLOCK_SETTINGS.items() if before.get(name) != zero
+    )
+    if before.get("PresetTemp") is not None:
+        movable += 1
+    return movable >= EMPTY_BLOCK_MATCH_MIN
+
+
 class ForeignWriterWatch:
     """Attribution of setting changes for one unit."""
 
@@ -177,7 +194,7 @@ class ForeignWriterWatch:
         """Whether this unit has been seen leaving a status request unapplied.
 
         Set by the first poll that reads a request's baseline and finds
-        nothing cleared. A unit that applies the request shows it a poll
+        nothing cleared, from settings that could have shown it. A unit that applies the request shows it a poll
         later rather than in the answer, so the poll after a request
         may only be left out once this unit has had one checked.
         """
@@ -348,7 +365,11 @@ class ForeignWriterWatch:
             self._request_baseline = None
             mode = self._device.status_request_mode
             self.check_request_was_applied(baseline)
-            if baseline is not None and self._device.status_request_mode == mode:
+            if (
+                baseline is not None
+                and self._device.status_request_mode == mode
+                and _could_show_applied_request(baseline)
+            ):
                 self._request_seen_harmless = True
         self._report()
 

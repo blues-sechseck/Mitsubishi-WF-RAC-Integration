@@ -238,7 +238,9 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # answer may still stand in for the next poll - see
         # _status_answer_stands_in_for_poll().
         self._status_answer_expires: int | None = None
-        self._command_since_poll = False
+        # Set by whatever only a successful read can settle: a real command,
+        # a write whose answer was lost, a failed poll.
+        self._read_owed = False
         self._poll_skipped = False
         self._polls_skipped = 0
         self.foreign_writers = ForeignWriterWatch(self)
@@ -568,6 +570,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             self._led_status = response.get("ledStat")
             self._auto_heating = response.get("autoHeating")
             self._record_reachable()
+            self._read_owed = False
         except (KeyError, TypeError, ValueError) as ex:
             _LOGGER.warning("Could not parse airco data", exc_info=ex)
             self._record_failed_poll(ex)
@@ -1128,6 +1131,10 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 # A status request is the exception to the exception: with an
                 # external temperature in the frame the module refuses it with
                 # result 12 and still takes the write lock (#421).
+                if not confirmed:
+                    # Whatever became of it, only a read can say.
+                    self._read_owed = True
+                    self._status_answer_expires = None
                 if not confirmed and (
                     not isinstance(ex, WfRacWriteRefusedError) or is_status_request
                 ):
@@ -1181,6 +1188,9 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         # Before the once-per-poll guard: it is about the request's baseline,
         # not about counting the outage.
         self.foreign_writers.note_poll_failed()
+        # A write answering afterwards resets the failure count, but only a
+        # read proves the unit is back.
+        self._read_owed = True
         if self._poll_counted:
             return
         self._poll_counted = True
@@ -1256,7 +1266,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         whatever answers after it.
         """
         if not is_status_request:
-            self._command_since_poll = True
+            self._read_owed = True
             self._status_answer_expires = None
             return
         answer = self._api.last_write_answer
@@ -1281,17 +1291,21 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         * a unit whose request carries its state, and one not yet seen to
           leave the request unapplied - a unit that applies it shows
           that in the poll after the request, not in its answer,
-        * a real command since the last poll, which the poll confirms,
-        * a unit that has just missed polls, whose recovery a read proves.
+        * a real command or a write whose answer was lost since the last
+          read, which the read confirms,
+        * a unit that has just missed a poll, whose recovery a read proves -
+          a write answering in between resets the failure count, so that
+          alone does not.
 
         Under account management V1 another client's write also locks our
-        next request out, which then leaves the following poll to run.
+        next request out, which then leaves the following poll to run. The
+        stand-down then starts at that poll, a cycle later than if the
+        skipped one had read.
         """
         return (
             self._status_answer_expires is not None
             and not self._poll_skipped
-            and not self._command_since_poll
-            and self._consecutive_failures == 0
+            and not self._read_owed
             and not self._parser.status_request_carries_state
             and self.foreign_writers.request_seen_harmless
         )
@@ -1427,7 +1441,6 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             self._skip_poll()
             return self._airco
         self._poll_skipped = False
-        self._command_since_poll = False
         self._status_answer_expires = None
         try:
             async with asyncio.timeout(POLL_TIMEOUT.total_seconds()):

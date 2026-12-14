@@ -1,11 +1,16 @@
 """When the answer to an operation-data request stands in for the next poll."""
 
 import base64
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pywfrac import AirconCommands, WfRacWriteRefusedError, WriteAnswer
+from pywfrac import (
+    AirconCommands,
+    WfRacConnectionError,
+    WfRacWriteRefusedError,
+    WriteAnswer,
+)
 
 from custom_components.mitsubishi_wf_rac.const import (
     CONF_STATUS_REQUEST_MODE,
@@ -16,6 +21,7 @@ from custom_components.mitsubishi_wf_rac.coordinator import Device
 from tests.unit.live_captures import LIVE_CAPTURES
 
 ON_COOL_PAYLOAD, _ = LIVE_CAPTURES["on_cool"]
+OFF_PAYLOAD, _ = LIVE_CAPTURES["off"]
 
 
 def _poll_answer(expires: int) -> dict:
@@ -162,3 +168,78 @@ async def test_a_foreign_write_after_a_skipped_poll_is_still_caught(device):
 
     device._api.get_aircon_stats.assert_awaited_once()
     assert device.foreign_activity is True
+
+
+async def test_no_skip_after_a_write_whose_answer_was_lost(device):
+    """The lost write may have moved `expires`; only a read can claim it."""
+    await _seen_harmless(device)
+    await _status_request(device, 1_070)
+    device._api.send_airco_command = AsyncMock(
+        side_effect=WfRacConnectionError("timed out")
+    )
+    with pytest.raises(WfRacConnectionError):
+        await device.set_airco({AirconCommands.PresetTemp: 22.0}, log_failure=False)
+
+    await _poll(device, 1_075)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+    assert device.foreign_activity is False
+
+
+async def test_no_skip_right_after_a_failed_poll(device):
+    """A write answering in between resets the failure count; a read must prove
+    the unit is back."""
+    await _seen_harmless(device)
+    device._api.get_aircon_stats.side_effect = WfRacConnectionError("down")
+    await device._async_update_data()
+    device._api.get_aircon_stats.side_effect = None
+    await _status_request(device, 1_070)
+
+    await _poll(device, 1_070)
+
+    device._api.get_aircon_stats.assert_awaited_once()
+
+
+async def test_a_poll_from_settings_that_cannot_show_the_fault_proves_nothing(
+    device,
+):
+    """Off, the unit has too little left to move for an applied request to show."""
+    device._api.get_aircon_stats.return_value = _poll_answer(1_000) | {
+        "airconStat": OFF_PAYLOAD
+    }
+    await device._async_update_data()
+    await _status_request(device, 1_010)
+    device._api.get_aircon_stats.return_value = _poll_answer(1_010) | {
+        "airconStat": OFF_PAYLOAD
+    }
+    await device._async_update_data()
+
+    assert device.foreign_writers.request_seen_harmless is False
+
+
+async def test_a_request_applied_after_a_skip_is_caught_by_the_next_answer(device):
+    """Once a request is seen harmless the poll after one may go; a unit that
+    starts applying it anyway shows it in the following request's answer."""
+    await _seen_harmless(device)
+    await _status_request(device, 1_070)
+    await _poll(device, 1_070)
+    assert device.polls_skipped == 1
+    cleared = device._parser.to_base64(
+        device._build_command(
+            {
+                AirconCommands.Operation: False,
+                AirconCommands.OperationMode: 0,
+                AirconCommands.AirFlow: 1,
+                AirconCommands.WindDirectionUD: 1,
+                AirconCommands.WindDirectionLR: 1,
+            }
+        )
+    )
+    device._api.send_airco_command = AsyncMock(
+        side_effect=[await _echo(None, cleared), await _echo(None, cleared)]
+    )
+    device.adopt_status_request_mode = MagicMock()
+
+    await _status_request(device, 1_130)
+
+    device.adopt_status_request_mode.assert_called_once_with(STATUS_REQUEST_ECHO)
