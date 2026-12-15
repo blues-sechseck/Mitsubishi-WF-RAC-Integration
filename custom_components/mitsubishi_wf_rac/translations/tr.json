@@ -97,7 +97,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} kullanımdan kaldırıldı",
-      "description": "{entity_id}, {climate_entity} varlığının fan hızını ve salınım ayarlarını tekrarlar. Kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak; yeni kurulumlar artık oluşturmuyor. Kullananlar: {used_by}. Bunun yerine {climate_entity} varlığının fan modunu, salınım modunu ve yatay salınım modunu kullanın (climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode eylemleri), ardından bu varlığı silin."
+      "description": "{entity_id} kullanımdan kaldırıldı ve en erken {removal_version} sürümünde kaldırılacak; yeni kurulumlar artık oluşturmuyor. Kullananlar: {used_by}.\n\nYerine geçecek yeni bir varlık yok. {climate_entity} aynı ayara aynı değerlerle zaten {climate_attribute} özniteliği olarak sahip. Bu otomasyonlarda ve betiklerde {entity_id} üzerindeki select.select_option eylemini {climate_entity} üzerindeki {climate_action} ile değiştirin ve seçeneği {climate_attribute} olarak verin. {entity_id} durumuna bağlı bir tetikleyici veya koşul, {climate_entity} varlığının {climate_attribute} özniteliğine bağlı olur. Ardından bu varlığı silin."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} kullanımdan kaldırıldı",

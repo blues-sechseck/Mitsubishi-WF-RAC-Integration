@@ -75,6 +75,19 @@ def async_report_deprecated_action(
     )
 
 
+# The climate action and attribute that take over each deprecated select. The
+# select's options are the climate entity's mode values, so they carry over
+# unchanged.
+_SELECT_REPLACEMENTS: dict[str, tuple[str, str]] = {
+    "horizontal-swing-direction": (
+        "climate.set_swing_horizontal_mode",
+        "swing_horizontal_mode",
+    ),
+    "vertical-swing-direction": ("climate.set_swing_mode", "swing_mode"),
+    "fan-speed": ("climate.set_fan_mode", "fan_mode"),
+}
+
+
 def deprecated_entity_unique_ids(airco_id_lower: str) -> dict[str, dict[str, str]]:
     """The deprecated entities, per domain: unique id to repair translation key.
 
@@ -84,12 +97,7 @@ def deprecated_entity_unique_ids(airco_id_lower: str) -> dict[str, dict[str, str
     prefix = f"{DOMAIN}-{airco_id_lower}"
     return {
         "select": {
-            f"{prefix}-{slug}": "deprecated_select"
-            for slug in (
-                "horizontal-swing-direction",
-                "vertical-swing-direction",
-                "fan-speed",
-            )
+            f"{prefix}-{slug}": "deprecated_select" for slug in _SELECT_REPLACEMENTS
         }
         | {f"{prefix}-home-leave-mode": "deprecated_home_leave_select"},
         "sensor": {
@@ -154,6 +162,15 @@ def _referenced_by(hass: HomeAssistant, entity_id: str) -> list[str]:
     ]
 
 
+def _replacement_placeholders(airco_id_lower: str, unique_id: str) -> dict[str, str]:
+    """The climate action and attribute for a deprecated select, else none."""
+    slug = unique_id.removeprefix(f"{DOMAIN}-{airco_id_lower}-")
+    if slug not in _SELECT_REPLACEMENTS:
+        return {}
+    action, attribute = _SELECT_REPLACEMENTS[slug]
+    return {"climate_action": action, "climate_attribute": attribute}
+
+
 @callback
 def async_update_deprecated_entity_issues(
     hass: HomeAssistant, entry_id: str, airco_id_lower: str
@@ -194,6 +211,7 @@ def async_update_deprecated_entity_issues(
                     "climate_entity": climate_entity,
                     "used_by": ", ".join(users),
                     "removal_version": DEPRECATION_REMOVAL_VERSION,
+                    **_replacement_placeholders(airco_id_lower, unique_id),
                 },
             )
 

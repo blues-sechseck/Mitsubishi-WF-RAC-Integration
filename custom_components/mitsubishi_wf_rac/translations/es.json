@@ -97,7 +97,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} está obsoleta",
-      "description": "{entity_id} repite la velocidad del ventilador y la oscilación de {climate_entity}. Está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}. Usa en su lugar el modo de ventilador, el modo de oscilación y el modo de oscilación horizontal de {climate_entity} (acciones climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) y después elimina esta entidad."
+      "description": "{entity_id} está obsoleta y se eliminará como pronto en {removal_version}; las instalaciones nuevas ya no la crean. La usan: {used_by}.\n\nNo hay ninguna entidad nueva que la sustituya. {climate_entity} ya tiene el mismo ajuste en su atributo {climate_attribute}, con los mismos valores. En esas automatizaciones y scripts, sustituye la acción select.select_option sobre {entity_id} por {climate_action} sobre {climate_entity} y pasa la opción como {climate_attribute}. Un disparador o una condición sobre el estado de {entity_id} pasa a ser uno sobre el atributo {climate_attribute} de {climate_entity}. Después elimina esta entidad."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} está obsoleta",

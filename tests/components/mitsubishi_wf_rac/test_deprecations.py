@@ -171,6 +171,8 @@ async def test_a_repair_names_what_refers_to_the_entity(
         "climate_entity": CLIMATE,
         "used_by": "automation.night, script.morning",
         "removal_version": DEPRECATION_REMOVAL_VERSION,
+        "climate_action": "climate.set_fan_mode",
+        "climate_attribute": "fan_mode",
     }
     assert (
         issues.async_get_issue(DOMAIN, deprecated_entity_issue_id(TARGET_SENSOR))

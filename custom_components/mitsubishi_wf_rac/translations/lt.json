@@ -150,7 +150,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} pasenęs",
-      "description": "{entity_id} kartoja {climate_entity} ventiliatoriaus greitį ir sūpavimo nustatymus. Jis pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}. Vietoj to naudokite {climate_entity} ventiliatoriaus režimą, sūpavimo režimą ir horizontalaus sūpavimo režimą (veiksmai climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), tada ištrinkite šį objektą."
+      "description": "{entity_id} pasenęs ir bus pašalintas ne anksčiau kaip {removal_version}; naujos instaliacijos jo nebekuria. Jį naudoja: {used_by}.\n\nNaujo objekto, kuris jį pakeistų, nėra. {climate_entity} jau turi tą patį nustatymą kaip atributą {climate_attribute}, su tomis pačiomis reikšmėmis. Šiose automatizacijose ir scenarijuose pakeiskite veiksmą select.select_option objektui {entity_id} veiksmu {climate_action} objektui {climate_entity} ir perduokite parinktį kaip {climate_attribute}. Paleidiklis ar sąlyga pagal {entity_id} būseną tampa paleidikliu ar sąlyga pagal {climate_entity} atributą {climate_attribute}. Tada ištrinkite šį objektą."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} pasenęs",

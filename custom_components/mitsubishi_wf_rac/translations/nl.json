@@ -150,7 +150,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} is verouderd",
-      "description": "{entity_id} herhaalt de ventilatorsnelheid en de zwenkinstellingen van {climate_entity}. De entiteit is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken haar niet meer aan. Ze wordt gebruikt door: {used_by}. Gebruik in plaats daarvan de ventilatormodus, zwenkmodus en horizontale zwenkmodus van {climate_entity} (acties climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) en verwijder daarna deze entiteit."
+      "description": "{entity_id} is verouderd en wordt op zijn vroegst in {removal_version} verwijderd; nieuwe installaties maken de entiteit niet meer aan. Ze wordt gebruikt door: {used_by}.\n\nEr komt geen nieuwe entiteit voor in de plaats. {climate_entity} heeft dezelfde instelling al als attribuut {climate_attribute}, met dezelfde waarden. Vervang in deze automatiseringen en scripts de actie select.select_option op {entity_id} door {climate_action} op {climate_entity} en geef de optie mee als {climate_attribute}. Een trigger of voorwaarde op de status van {entity_id} wordt er een op het attribuut {climate_attribute} van {climate_entity}. Verwijder daarna deze entiteit."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} is verouderd",

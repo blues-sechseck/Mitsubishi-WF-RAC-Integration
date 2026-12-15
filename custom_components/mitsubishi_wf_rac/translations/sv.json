@@ -97,7 +97,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} är föråldrad",
-      "description": "{entity_id} upprepar fläkthastigheten och svängningsinställningarna i {climate_entity}. Den är föråldrad och tas tidigast bort i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}. Använd i stället fläktläget, svängningsläget och det horisontella svängningsläget i {climate_entity} (åtgärderna climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) och ta sedan bort den här entiteten."
+      "description": "{entity_id} är föråldrad och tas tidigast bort i {removal_version}; nya installationer skapar den inte längre. Den används av: {used_by}.\n\nDet finns ingen ny entitet som ersätter den. {climate_entity} har redan samma inställning som attributet {climate_attribute}, med samma värden. Byt i dessa automationer och skript ut åtgärden select.select_option på {entity_id} mot {climate_action} på {climate_entity} och skicka alternativet som {climate_attribute}. En utlösare eller ett villkor på tillståndet för {entity_id} blir en på attributet {climate_attribute} i {climate_entity}. Ta sedan bort den här entiteten."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} är föråldrad",

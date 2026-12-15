@@ -150,7 +150,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} は非推奨です",
-      "description": "{entity_id} は {climate_entity} の風量とスイングの設定を重複して表示します。非推奨で、{removal_version} 以降に削除されます。新規インストールでは作成されません。使用中: {used_by}。代わりに {climate_entity} のファンモード、スイングモード、水平スイングモード（アクション climate.set_fan_mode、climate.set_swing_mode、climate.set_swing_horizontal_mode）を使い、このエンティティを削除してください。"
+      "description": "{entity_id} は非推奨で、{removal_version} 以降に削除されます。新規インストールでは作成されません。使用中: {used_by}。\n\n代わりとなる新しいエンティティはありません。{climate_entity} は同じ設定を属性 {climate_attribute} として、同じ値で既に持っています。これらのオートメーションとスクリプトで、{entity_id} に対するアクション select.select_option を {climate_entity} に対する {climate_action} に置き換え、オプションを {climate_attribute} として渡してください。{entity_id} の状態に対するトリガーや条件は、{climate_entity} の属性 {climate_attribute} に対するものになります。その後、このエンティティを削除してください。"
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} は非推奨です",
