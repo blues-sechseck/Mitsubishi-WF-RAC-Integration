@@ -536,7 +536,10 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
         try:
             response = await self._api.get_aircon_stats(self._airco_id)
 
-            if response is None:
+            # Anything but an object counts as no answer: a bare string or list
+            # would otherwise raise AttributeError below, which is not a
+            # missed poll but a fault - and that ends availability at once.
+            if not isinstance(response, dict):
                 self._record_failed_poll(WfRacError("answered without any data"))
                 _LOGGER.warning("Received no data for device %s", self._airco_id)
                 return False
