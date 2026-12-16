@@ -670,6 +670,21 @@ async def test_unassigned_unit_diagnostics_have_no_outdoor_unit(
     assert diagnostics["outdoor_unit"] is None
 
 
+async def test_a_member_traces_the_outdoor_readings_of_the_source(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Members do not ask for these themselves; the research data stays."""
+    off_entry, off = await member("Bedroom", "off")
+    on_entry, on = await member("Bathroom", "on_heat")
+    await _outdoor(hass, off_entry, on_entry)
+    _report(on, CompressorFrequency=32.7)
+
+    off._record_trace(off.airco, "frame", "poll")
+
+    sample = off.defrost_trace._pre[-1]  # pylint: disable=protected-access
+    assert sample["CompressorFrequency"] == 32.7
+
+
 # -- config flow ---------------------------------------------------------
 
 
