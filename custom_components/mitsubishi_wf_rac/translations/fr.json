@@ -76,6 +76,20 @@
           "host": "L'adresse IP locale du module sans fil du climatiseur. Une adresse modifiée est reprise dès que le module s'annonce à nouveau ; attribuez-lui une adresse fixe dans votre routeur, ou corrigez-la ici si ce n'est pas le cas.",
           "port": "Le port sur lequel l'API locale du module écoute. Laissez 51443, sauf si votre module en annonce un autre."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Unité extérieure détectée",
+        "description": "Ces unités intérieures remontent les mêmes valeurs d'unité extérieure, elles partagent donc très probablement la même : {members}. Cela ajoute l'unité extérieure comme appareil à part, qui porte ces valeurs une seule fois. Donnez-lui un nom ci-dessous ; les unités intérieures pourront être modifiées plus tard.",
+        "data": {
+          "name": "Nom"
+        },
+        "data_description": {
+          "name": "Le nom de l'appareil de l'unité extérieure. Ses entités en portent le nom."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Ajouter à l'unité extérieure",
+        "description": "{members} remontent les mêmes valeurs d'unité extérieure que les unités intérieures de {outdoor_unit}, elles la partagent donc très probablement. Les y ajouter ?"
       }
     },
     "error": {
@@ -91,7 +105,8 @@
       "already_configured": "Le service est déjà configuré",
       "reconfigure_successful": "La reconfiguration a réussi",
       "wrong_device": "Il s'agit d'un autre climatiseur que celui pour lequel cette entrée a été configurée. Redirigez-la vers l'appareil d'origine, ou ajoutez l'autre comme entrée distincte.",
-      "not_enough_indoor_units": "Toutes les unités intérieures appartiennent déjà à une unité extérieure. Ajoutez d'abord une unité intérieure."
+      "not_enough_indoor_units": "Toutes les unités intérieures appartiennent déjà à une unité extérieure. Ajoutez d'abord une unité intérieure.",
+      "outdoor_offer_outdated": "Cette proposition n'est plus d'actualité : les unités intérieures ont changé ou appartiennent déjà à une unité extérieure."
     }
   },
   "issues": {

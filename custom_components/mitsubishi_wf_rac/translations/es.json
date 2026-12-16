@@ -76,6 +76,20 @@
           "host": "La dirección IP local del módulo inalámbrico del aire acondicionado. Si la dirección cambia, se detecta cuando el módulo vuelve a anunciarse; asigna una dirección fija al módulo en tu router o corrígela aquí si no ocurre.",
           "port": "El puerto en el que escucha la API local del módulo. Déjalo en 51443 salvo que tu módulo anuncie otro distinto."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Unidad exterior encontrada",
+        "description": "Estas unidades interiores informan de los mismos valores de la unidad exterior, así que lo más probable es que compartan una: {members}. Esto añade la unidad exterior como un dispositivo propio que muestra esos valores una sola vez. Ponle nombre abajo; las unidades interiores se pueden cambiar más tarde.",
+        "data": {
+          "name": "Nombre"
+        },
+        "data_description": {
+          "name": "Cómo se llama el dispositivo de la unidad exterior. Sus entidades llevan ese nombre."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Añadir a la unidad exterior",
+        "description": "{members} informan de los mismos valores de la unidad exterior que las unidades interiores de {outdoor_unit}, así que lo más probable es que la compartan. ¿Añadirlas?"
       }
     },
     "error": {
@@ -91,7 +105,8 @@
       "already_configured": "El servicio ya está configurado",
       "reconfigure_successful": "La reconfiguración se ha realizado correctamente",
       "wrong_device": "Este es un aire acondicionado distinto de aquel para el que se creó esta entrada. Vuelve a apuntar a la unidad original o añade la otra como entrada independiente.",
-      "not_enough_indoor_units": "Todas las unidades interiores ya pertenecen a una unidad exterior. Añade primero una unidad interior."
+      "not_enough_indoor_units": "Todas las unidades interiores ya pertenecen a una unidad exterior. Añade primero una unidad interior.",
+      "outdoor_offer_outdated": "Esta propuesta ha caducado: las unidades interiores han cambiado o ya pertenecen a una unidad exterior."
     }
   },
   "issues": {

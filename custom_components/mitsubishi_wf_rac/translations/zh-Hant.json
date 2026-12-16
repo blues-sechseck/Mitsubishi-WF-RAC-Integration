@@ -13,7 +13,8 @@
       "already_configured": "空調已配置",
       "reconfigure_successful": "重新配置成功",
       "wrong_device": "此位址上回應的空調與建立此項目時的裝置不同。請改回原裝置的位址，或將另一台裝置新增為獨立項目。",
-      "not_enough_indoor_units": "每台室內機都已屬於某台室外機。請先新增一台室內機。"
+      "not_enough_indoor_units": "每台室內機都已屬於某台室外機。請先新增一台室內機。",
+      "outdoor_offer_outdated": "此建議已過期:室內機已變更,或已屬於某台室外機。"
     },
     "step": {
       "user": {
@@ -91,6 +92,20 @@
         },
         "description": "更新此空調的連接資訊。",
         "title": "重新配置 WF-RAC 空調連接"
+      },
+      "discovery_outdoor_unit": {
+        "title": "發現室外機",
+        "description": "這些室內機回報的室外機數值相同,很可能共用同一台室外機:{members}。這會把室外機新增為獨立裝置,這些數值只顯示一次。請在下方命名;室內機之後仍可變更。",
+        "data": {
+          "name": "名稱"
+        },
+        "data_description": {
+          "name": "室外機裝置的名稱。其實體依此命名。"
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "加入室外機",
+        "description": "{members} 回報的室外機數值與 {outdoor_unit} 的室內機相同,很可能共用這台室外機。要把它們加入嗎?"
       }
     }
   },

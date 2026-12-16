@@ -76,6 +76,20 @@
         "data_description": {
           "members": "The indoor units connected to this outdoor unit: one on a single-split, all that share it on a multi-split. Units that already belong to another outdoor unit are not listed."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Outdoor unit found",
+        "description": "These indoor units report the same outdoor unit readings, so they most likely share one outdoor unit: {members}. This adds the outdoor unit as a device of its own that carries those readings once. Name it below; the indoor units can be changed later.",
+        "data": {
+          "name": "Name"
+        },
+        "data_description": {
+          "name": "What the outdoor unit's device is called. Its entities are named after it."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Add to outdoor unit",
+        "description": "{members} report the same outdoor unit readings as the indoor units of {outdoor_unit}, so they most likely share it. Add them to it?"
       }
     },
     "error": {
@@ -91,7 +105,8 @@
       "already_configured": "Service is already configured",
       "reconfigure_successful": "Reconfiguration was successful",
       "wrong_device": "This is a different air conditioner than the one this entry was set up for. Point it back at the original unit, or add the other one as its own entry.",
-      "not_enough_indoor_units": "Every indoor unit already belongs to an outdoor unit. Add an indoor unit first."
+      "not_enough_indoor_units": "Every indoor unit already belongs to an outdoor unit. Add an indoor unit first.",
+      "outdoor_offer_outdated": "This offer is out of date: the indoor units changed or already belong to an outdoor unit."
     }
   },
   "issues": {

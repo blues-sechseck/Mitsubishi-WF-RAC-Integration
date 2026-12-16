@@ -76,6 +76,20 @@
           "host": "Gaisa kondicioniera bezvadu moduļa lokālā IP adrese. Mainīta adrese tiek atpazīta, kad modulis atkal paziņo par sevi; iestatiet modulim fiksētu adresi maršrutētājā vai labojiet to šeit, ja tā nenotiek.",
           "port": "Ports, kuru klausās moduļa lokālais API. Atstājiet 51443, ja jūsu modulis nepaziņo citu."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Atrasts āra bloks",
+        "description": "Šie iekštelpu bloki ziņo vienādas āra bloka vērtības, tāpēc, visticamāk, izmanto vienu āra bloku: {members}. Tas pievieno āra bloku kā atsevišķu ierīci, kurā šīs vērtības ir redzamas vienu reizi. Tālāk piešķiriet tam nosaukumu; iekštelpu blokus varēs mainīt vēlāk.",
+        "data": {
+          "name": "Nosaukums"
+        },
+        "data_description": {
+          "name": "Kā sauc āra bloka ierīci. Pēc tā tiek nosauktas tās entītijas."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Pievienot āra blokam",
+        "description": "{members} ziņo tās pašas āra bloka vērtības kā bloka {outdoor_unit} iekštelpu bloki, tāpēc, visticamāk, izmanto to pašu āra bloku. Vai tos pievienot?"
       }
     },
     "error": {
@@ -91,7 +105,8 @@
       "already_configured": "Pakalpojums jau ir konfigurēts",
       "reconfigure_successful": "Pārkonfigurēšana bija veiksmīga",
       "wrong_device": "Šis ir cits gaisa kondicionieris, nevis tas, kuram šis ieraksts tika izveidots. Norādiet atpakaļ uz sākotnējo ierīci vai pievienojiet otru kā atsevišķu ierakstu.",
-      "not_enough_indoor_units": "Katrs iekštelpu bloks jau pieder kādam āra blokam. Vispirms pievienojiet iekštelpu bloku."
+      "not_enough_indoor_units": "Katrs iekštelpu bloks jau pieder kādam āra blokam. Vispirms pievienojiet iekštelpu bloku.",
+      "outdoor_offer_outdated": "Šis piedāvājums ir novecojis: iekštelpu bloki ir mainījušies vai jau pieder kādam āra blokam."
     }
   },
   "issues": {

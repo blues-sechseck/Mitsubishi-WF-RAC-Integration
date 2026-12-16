@@ -58,6 +58,7 @@ from .outdoor import (
     is_outdoor_unit_entry,
     notify_indoor_unit_changed,
 )
+from .outdoor_discovery import async_setup_outdoor_discovery
 from .outdoor_group import get_tracker
 from .reduced_status import (
     async_remove_unsupported_entities,
@@ -117,6 +118,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     actions down with it.
     """
     async_setup_services(hass)
+    async_setup_outdoor_discovery(hass)
     return True
 
 

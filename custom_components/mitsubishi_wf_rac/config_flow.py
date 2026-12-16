@@ -60,7 +60,15 @@ from .const import (
     OVERSHOOT_MAX,
 )
 from .coordinator import AVAILABILITY_FAILURE_LIMIT_MIN
-from .outdoor import is_outdoor_unit_entry
+from .outdoor import is_outdoor_unit_entry, owner_entry
+from .outdoor_discovery import (
+    DISCOVERY_JOIN,
+    DISCOVERY_KIND,
+    DISCOVERY_MEMBERS,
+    DISCOVERY_OUTDOOR_UNIT,
+    join_unique_id,
+    new_unique_id,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +81,8 @@ SECTION_SENSOR_OFFSETS = "sensor_offsets"
 # A single-split has one indoor unit on its outdoor unit, and may still
 # want the outdoor unit's readings on a device of their own.
 OUTDOOR_UNIT_MIN_MEMBERS = 1
+# Two indoor units that look alike are what makes an outdoor unit worth offering.
+OUTDOOR_GROUP_MIN_MEMBERS = 2
 
 
 class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -90,6 +100,7 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._discovery_info: dict[str, Any] = {}
         self._generated_operator_id: str | None = None
         self._generated_device_id: str | None = None
+        self._outdoor_offer: dict[str, Any] = {}
 
     def is_matching(self, other_flow: WfRacConfigFlow) -> bool:
         """Return True if two flows are attempting to configure the same device."""
@@ -593,6 +604,97 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {field(CONF_MEMBERS, vol.Required): self._members_selector(options)}
             ),
             errors=errors,
+        )
+
+    async def async_step_integration_discovery(
+        self, discovery_info: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Handle the offer of an outdoor unit for units that look grouped."""
+        members = list(discovery_info[DISCOVERY_MEMBERS])
+        joining = discovery_info[DISCOVERY_KIND] == DISCOVERY_JOIN
+        owner_id: str | None = discovery_info.get(DISCOVERY_OUTDOOR_UNIT)
+        await self.async_set_unique_id(
+            join_unique_id(owner_id or "", members)
+            if joining
+            else new_unique_id(members)
+        )
+        self._abort_if_unique_id_configured()
+        self._outdoor_offer = {
+            DISCOVERY_OUTDOOR_UNIT: owner_id,
+            DISCOVERY_MEMBERS: members,
+        }
+        if joining:
+            return await self.async_step_discovery_outdoor_join()
+        return await self.async_step_discovery_outdoor_unit()
+
+    def _offered_members(self) -> list[config_entries.ConfigEntry]:
+        """The offered indoor units that are still there and still unassigned."""
+        entries = (
+            self.hass.config_entries.async_get_entry(entry_id)
+            for entry_id in self._outdoor_offer[DISCOVERY_MEMBERS]
+        )
+        return [
+            entry
+            for entry in entries
+            if entry is not None
+            and not is_outdoor_unit_entry(entry)
+            and owner_entry(self.hass, entry.entry_id) is None
+        ]
+
+    async def async_step_discovery_outdoor_unit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Confirm grouping indoor units that share an outdoor unit."""
+        members = self._offered_members()
+        if len(members) < OUTDOOR_GROUP_MIN_MEMBERS:
+            return self.async_abort(reason="outdoor_offer_outdated")
+        if user_input is not None:
+            return self.async_create_entry(
+                title=user_input[CONF_NAME],
+                data={
+                    CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
+                    CONF_MEMBERS: [member.entry_id for member in members],
+                },
+            )
+        field = partial(self._field, user_input)
+        return self.async_show_form(
+            step_id="discovery_outdoor_unit",
+            data_schema=vol.Schema(  # type: ignore[arg-type]
+                {field(CONF_NAME, vol.Required, "Outdoor unit"): cv.string}
+            ),
+            description_placeholders={
+                "members": ", ".join(sorted(member.title for member in members))
+            },
+        )
+
+    async def async_step_discovery_outdoor_join(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Confirm adding indoor units to the outdoor unit they share."""
+        owner = self.hass.config_entries.async_get_entry(
+            self._outdoor_offer[DISCOVERY_OUTDOOR_UNIT]
+        )
+        members = self._offered_members()
+        if owner is None or not members:
+            return self.async_abort(reason="outdoor_offer_outdated")
+        if user_input is not None:
+            return self.async_update_reload_and_abort(
+                owner,
+                data={
+                    **owner.data,
+                    CONF_MEMBERS: [
+                        *owner.data.get(CONF_MEMBERS, ()),
+                        *(member.entry_id for member in members),
+                    ],
+                },
+                reason="reconfigure_successful",
+            )
+        return self.async_show_form(
+            step_id="discovery_outdoor_join",
+            description_placeholders={
+                "outdoor_unit": owner.title,
+                "members": ", ".join(sorted(member.title for member in members)),
+            },
         )
 
     async def _async_step_airco(

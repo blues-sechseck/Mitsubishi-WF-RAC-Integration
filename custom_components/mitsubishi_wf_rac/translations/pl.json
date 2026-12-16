@@ -76,6 +76,20 @@
           "host": "Lokalny adres IP bezprzewodowego modułu klimatyzatora. Zmieniony adres zostanie przejęty, gdy moduł ponownie się ogłosi; nadaj modułowi stały adres w routerze albo popraw go tutaj, jeśli to nie nastąpi.",
           "port": "Port, na którym nasłuchuje lokalne API modułu. Pozostaw 51443, chyba że Twój moduł ogłasza inny."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Znaleziono jednostkę zewnętrzną",
+        "description": "Te jednostki wewnętrzne zgłaszają te same wartości jednostki zewnętrznej, więc najpewniej współdzielą jedną: {members}. Dodaje to jednostkę zewnętrzną jako osobne urządzenie, które pokazuje te wartości raz. Nadaj jej nazwę poniżej; jednostki wewnętrzne można zmienić później.",
+        "data": {
+          "name": "Nazwa"
+        },
+        "data_description": {
+          "name": "Jak nazywa się urządzenie jednostki zewnętrznej. Jego encje są nazwane według niej."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Dodaj do jednostki zewnętrznej",
+        "description": "{members} zgłaszają te same wartości jednostki zewnętrznej co jednostki wewnętrzne urządzenia {outdoor_unit}, więc najpewniej ją współdzielą. Dodać je do niej?"
       }
     },
     "error": {
@@ -91,7 +105,8 @@
       "already_configured": "Usługa jest już skonfigurowana",
       "reconfigure_successful": "Ponowna konfiguracja zakończona powodzeniem",
       "wrong_device": "To inny klimatyzator niż ten, dla którego utworzono ten wpis. Przywróć adres pierwotnego urządzenia albo dodaj drugie jako osobny wpis.",
-      "not_enough_indoor_units": "Każda jednostka wewnętrzna należy już do jakiejś jednostki zewnętrznej. Najpierw dodaj jednostkę wewnętrzną."
+      "not_enough_indoor_units": "Każda jednostka wewnętrzna należy już do jakiejś jednostki zewnętrznej. Najpierw dodaj jednostkę wewnętrzną.",
+      "outdoor_offer_outdated": "Ta propozycja jest nieaktualna: jednostki wewnętrzne się zmieniły lub już należą do jednostki zewnętrznej."
     }
   },
   "issues": {

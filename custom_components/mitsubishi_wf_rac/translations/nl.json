@@ -13,7 +13,8 @@
       "already_configured": "Airco is al geconfigureerd",
       "reconfigure_successful": "Herconfiguratie geslaagd",
       "wrong_device": "Op dit adres antwoordt een andere airco dan die waarvoor deze invoer is aangemaakt. Vul weer het adres van het oorspronkelijke apparaat in, of voeg het andere toe als eigen invoer.",
-      "not_enough_indoor_units": "Elke binnenunit hoort al bij een buitenunit. Voeg eerst een binnenunit toe."
+      "not_enough_indoor_units": "Elke binnenunit hoort al bij een buitenunit. Voeg eerst een binnenunit toe.",
+      "outdoor_offer_outdated": "Dit voorstel is verouderd: de binnenunits zijn gewijzigd of horen al bij een buitenunit."
     },
     "step": {
       "user": {
@@ -91,6 +92,20 @@
         },
         "description": "Werk de verbindingsgegevens voor deze airco bij.",
         "title": "WF-RAC AC verbinding herconfigureren"
+      },
+      "discovery_outdoor_unit": {
+        "title": "Buitenunit gevonden",
+        "description": "Deze binnenunits melden dezelfde buitenunitwaarden, dus ze delen vrijwel zeker één buitenunit: {members}. Dit voegt de buitenunit toe als apart apparaat dat deze waarden één keer toont. Geef hem hieronder een naam; de binnenunits kun je later nog wijzigen.",
+        "data": {
+          "name": "Naam"
+        },
+        "data_description": {
+          "name": "Hoe het apparaat van de buitenunit heet. De entiteiten ervan worden daarnaar genoemd."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Aan buitenunit toevoegen",
+        "description": "{members} melden dezelfde buitenunitwaarden als de binnenunits van {outdoor_unit}, dus ze delen die vrijwel zeker. Toevoegen?"
       }
     }
   },
