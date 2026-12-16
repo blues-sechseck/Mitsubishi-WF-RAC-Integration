@@ -585,6 +585,9 @@ async def test_diagnostics_name_the_source(hass: HomeAssistant, member: MemberFa
     assert members["Bathroom"]["source"] is True
     assert members["Bedroom"]["source"] is False
     assert FREQUENCY in diagnostics["outdoor_unit"]["codes_subscribed"]
+    assert diagnostics["outdoor_unit"]["source"] == "Bathroom"
+    assert "CompressorFrequency" in diagnostics["outdoor_unit"]["readings"]
+    assert "last_direction" in diagnostics["outdoor_unit"]
 
 
 async def test_diagnostics_do_not_present_stale_verdicts_of_assigned_units(
@@ -615,6 +618,56 @@ async def test_diagnostics_do_not_present_stale_verdicts_of_assigned_units(
     unassigned = await async_get_config_entry_diagnostics(hass, third_entry)
     units = {unit["title"]: unit for unit in unassigned["outdoor_group"]["units"]}
     assert units["Bedroom"] == {"title": "Bedroom", "assigned": "Outdoor unit"}
+
+
+async def test_outdoor_unit_diagnostics_carry_every_member(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, _ = await member("Bedroom", "off")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    first_entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, outdoor)
+
+    assert set(diagnostics["members"]) == {first_entry.entry_id, second_entry.entry_id}
+    own = await async_get_config_entry_diagnostics(hass, second_entry)
+    assert diagnostics["members"][second_entry.entry_id] == own
+    assert diagnostics["members"][first_entry.entry_id] == {
+        "title": "Bedroom",
+        "state": "not_loaded",
+    }
+    assert own["outdoor_unit"] == {
+        "title": "Outdoor unit",
+        "entry_id": outdoor.entry_id,
+        "siblings": ["Bedroom"],
+    }
+    assert diagnostics["outdoor_unit"]["members_configured"] == 2
+    first_entry.mock_state(hass, ConfigEntryState.LOADED)
+
+
+async def test_member_diagnostics_are_redacted_inside_the_outdoor_unit(
+    hass: HomeAssistant, member: MemberFactory
+):
+    entry, _ = await member("Bedroom", "on_heat")
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "operator_id": "secret-operator"}
+    )
+    outdoor = await _outdoor(hass, entry)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, outdoor)
+
+    assert "secret-operator" not in str(diagnostics)
+
+
+async def test_unassigned_unit_diagnostics_have_no_outdoor_unit(
+    hass: HomeAssistant, member: MemberFactory
+):
+    entry, _ = await member("Bedroom", "on_heat")
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["outdoor_unit"] is None
 
 
 # -- config flow ---------------------------------------------------------

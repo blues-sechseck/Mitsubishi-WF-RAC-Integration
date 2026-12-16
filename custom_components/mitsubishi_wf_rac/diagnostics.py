@@ -4,10 +4,11 @@ from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from . import MitsubishiWfRacConfigEntry
+from .const import CONF_MEMBERS
 from .outdoor import OutdoorUnit, is_outdoor_unit_entry, owner_entry
 from .outdoor_group import get_tracker
 from .sensor import is_prerelease_build
@@ -15,6 +16,59 @@ from .sensor import is_prerelease_build
 # These values let a third party identify or control a unit, so diagnostic
 # downloads must remain safe to attach to public issue reports.
 TO_REDACT = {"operator_id", "operatorId", "device_id", "airco_id", "host"}
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: MitsubishiWfRacConfigEntry
+) -> dict[str, Any]:
+    """Return diagnostics for a config entry."""
+    if is_outdoor_unit_entry(entry):
+        unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
+        # The whole system in one download: every member exactly as its own
+        # entry would report it, so one report covers a multi-split.
+        members: dict[str, Any] = {}
+        for member_id in unit.members:
+            member = hass.config_entries.async_get_entry(member_id)
+            if member is None:
+                members[member_id] = {"state": "removed"}
+            elif getattr(member, "runtime_data", None) is None or (
+                member.state is not ConfigEntryState.LOADED
+            ):
+                members[member_id] = {
+                    "title": member.title,
+                    "state": member.state.value,
+                }
+            else:
+                members[member_id] = await _indoor_unit_diagnostics(hass, member)
+        return async_redact_data(
+            {
+                "config_entry": {"version": entry.version},
+                "outdoor_unit": unit.as_dict(),
+                "members": members,
+            },
+            TO_REDACT,
+        )
+    return async_redact_data(await _indoor_unit_diagnostics(hass, entry), TO_REDACT)
+
+
+def _outdoor_unit_block(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any] | None:
+    """The outdoor unit an indoor unit is configured under, and its siblings."""
+    owner = owner_entry(hass, entry.entry_id)
+    if owner is None:
+        return None
+    siblings = (
+        sibling.title
+        for sibling_id in owner.data.get(CONF_MEMBERS, ())
+        if sibling_id != entry.entry_id
+        and (sibling := hass.config_entries.async_get_entry(sibling_id)) is not None
+    )
+    return {
+        "title": owner.title,
+        "entry_id": owner.entry_id,
+        "siblings": list(siblings),
+    }
 
 
 def _outdoor_group_block(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -44,16 +98,10 @@ def _outdoor_group_block(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
     return {"assigned": owner.title if owner else None, "units": units}
 
 
-async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: MitsubishiWfRacConfigEntry
+async def _indoor_unit_diagnostics(
+    hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
-    """Return diagnostics for a config entry."""
-    if is_outdoor_unit_entry(entry):
-        unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
-        return {
-            "config_entry": {"version": entry.version},
-            "outdoor_unit": unit.as_dict(),
-        }
+    """Diagnostics of one module entry, before redaction."""
     device = entry.runtime_data.device
 
     diagnostics = {
@@ -111,6 +159,7 @@ async def async_get_config_entry_diagnostics(
         # Other units whose outdoor-unit readings agree with this one's, which
         # shows whether they hang on the same outdoor unit.
         "outdoor_group": _outdoor_group_block(hass, entry),
+        "outdoor_unit": _outdoor_unit_block(hass, entry),
         "aircon": asdict(device.airco),
         # Kept across restarts: the raw frames around every detected defrost
         # and which signal fired, to check the detection against other units.
@@ -126,4 +175,4 @@ async def async_get_config_entry_diagnostics(
             for code, state in device.research_data.states.items()
         }
 
-    return async_redact_data(diagnostics, TO_REDACT)
+    return diagnostics

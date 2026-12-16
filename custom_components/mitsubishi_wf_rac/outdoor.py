@@ -573,7 +573,19 @@ class OutdoorUnit:
                 for device in self._devices.values()
             ],
             "members_configured": len(self.members),
+            "source": self._source.device_name if self._source else None,
             "codes_subscribed": sorted(self._code_unsubs),
+            "last_direction": self._last_direction,
+            "readings": {
+                field: self.value(field)
+                for field in (
+                    "CompressorFrequency",
+                    "OperatingCurrent",
+                    "HotGasTemp",
+                    "OutdoorCoilTemp",
+                )
+            },
+            "outdoor_temperature": self.outdoor_temperature(),
         }
 
 
