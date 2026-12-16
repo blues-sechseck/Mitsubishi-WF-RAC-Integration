@@ -121,10 +121,8 @@ async def test_platform_entity_composition_and_metadata(hass, platform_device):
     )
     assert details[f"{DOMAIN}-airco-id-problem"] == (True, EntityCategory.DIAGNOSTIC)
     assert details[f"{DOMAIN}-airco-id-compressor"] == (True, None)
-    assert details[f"{DOMAIN}-airco-id-waiting-for-outdoor-unit"] == (
-        False,
-        EntityCategory.DIAGNOSTIC,
-    )
+    # Only exists for a unit that shares an outdoor unit (test_outdoor_unit.py).
+    assert f"{DOMAIN}-airco-id-waiting-for-outdoor-unit" not in details
     assert details[f"{DOMAIN}-airco-id-occupancy"] == (True, None)
     assert details[f"{DOMAIN}-airco-id-external-control"] == (
         True,

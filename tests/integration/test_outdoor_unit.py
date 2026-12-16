@@ -13,7 +13,11 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pywfrac import SERVICE_DATA_CODE_BY_FIELD
 
-from custom_components.mitsubishi_wf_rac import MitsubishiWfRacData, async_remove_entry
+from custom_components.mitsubishi_wf_rac import (
+    MitsubishiWfRacData,
+    async_remove_entry,
+    binary_sensor,
+)
 from custom_components.mitsubishi_wf_rac.config_flow import WfRacConfigFlow
 from custom_components.mitsubishi_wf_rac.const import (
     CONF_AIRCO_ID,
@@ -317,6 +321,72 @@ async def test_not_waiting_without_an_outdoor_unit(
     """A unit that belongs to no outdoor unit has no direction to wait on."""
     _entry, device = await member("Bedroom", "on_cool")
     assert waiting_for_outdoor_unit(device) is None
+
+
+async def _waiting_sensors(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> list[binary_sensor.WaitingForOutdoorUnitBinarySensor]:
+    """Run the binary sensor platform setup; the returned list fills as it adds."""
+    added: list[binary_sensor.WaitingForOutdoorUnitBinarySensor] = []
+
+    def _add(entities):
+        added.extend(
+            e
+            for e in entities
+            if isinstance(e, binary_sensor.WaitingForOutdoorUnitBinarySensor)
+        )
+
+    await binary_sensor.async_setup_entry(hass, entry, _add)
+    return added
+
+
+async def test_waiting_sensor_is_not_created_without_an_outdoor_unit(
+    hass: HomeAssistant, member: MemberFactory
+):
+    entry, _ = await member("Bedroom", "on_cool")
+    assert await _waiting_sensors(hass, entry) == []
+
+
+async def test_waiting_sensor_follows_the_outdoor_unit_membership(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Created once the unit shares an outdoor unit, a regular entity."""
+    first_entry, first = await member("Bedroom", "on_cool")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    added = await _waiting_sensors(hass, first_entry)
+    assert added == []
+
+    await _outdoor(hass, first_entry, second_entry)
+
+    assert len(added) == 1
+    sensor = added[0]
+    assert sensor.entity_registry_enabled_default is True
+    assert sensor.entity_category is None
+    assert sensor.available is True
+    assert first.outdoor_unit is not None
+
+
+async def test_waiting_sensor_is_not_created_on_a_single_split(
+    hass: HomeAssistant, member: MemberFactory
+):
+    entry, _ = await member("Bedroom", "on_cool")
+    added = await _waiting_sensors(hass, entry)
+    await _outdoor(hass, entry)
+    assert added == []
+
+
+async def test_waiting_sensor_is_unavailable_when_the_unit_is_left_alone(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, first = await member("Bedroom", "on_cool")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    added = await _waiting_sensors(hass, first_entry)
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    assert added[0].available is True
+
+    assert await hass.config_entries.async_unload(outdoor.entry_id)
+    assert first.outdoor_unit is None
+    assert added[0].available is False
 
 
 async def test_outdoor_temperature_needs_no_operation_data(

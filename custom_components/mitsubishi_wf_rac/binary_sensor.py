@@ -56,7 +56,6 @@ async def async_setup_entry(
     if not device.reduced_status_block:
         entities += [
             CompressorBinarySensor(device),
-            WaitingForOutdoorUnitBinarySensor(device),
             ExternalTemperatureActiveBinarySensor(device),
             DefrostBinarySensor(device),
         ]
@@ -67,6 +66,48 @@ async def async_setup_entry(
         entities.append(OccupancyBinarySensor(device))
 
     async_add_entities(entities)
+
+    if not device.reduced_status_block:
+        _add_waiting_sensor_once_shared(hass, entry, device, async_add_entities)
+
+
+def _shares_outdoor_unit(device: Device) -> bool:
+    """Whether the unit belongs to an outdoor unit with several indoor units."""
+    unit = device.outdoor_unit
+    return unit is not None and len(unit.members) >= 2
+
+
+@callback
+def _add_waiting_sensor_once_shared(
+    hass: HomeAssistant,
+    entry: MitsubishiWfRacConfigEntry,
+    device: Device,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Create the waiting sensor as soon as the unit shares an outdoor unit.
+
+    Units without one, or on a single-split, never get it. The outdoor unit
+    attaches after the module's platforms are set up, and members can be
+    added later, so this follows the membership signal until the entity
+    exists. A later shrink is handled by the entity being unavailable.
+    """
+    unsub: CALLBACK_TYPE | None = None
+
+    @callback
+    def _check() -> None:
+        nonlocal unsub
+        if not _shares_outdoor_unit(device):
+            return
+        if unsub is not None:
+            unsub()
+            unsub = None
+        async_add_entities([WaitingForOutdoorUnitBinarySensor(device)])
+
+    if _shares_outdoor_unit(device):
+        _check()
+        return
+    unsub = async_dispatcher_connect(hass, membership_signal(device.entry_id), _check)
+    entry.async_on_unload(unsub)
 
 
 class ProblemBinarySensor(WfRacEntity, BinarySensorEntity):
@@ -133,13 +174,10 @@ class WaitingForOutdoorUnitBinarySensor(WfRacEntity, BinarySensorEntity):
     A multi-split serves one direction at a time. A unit set to the other
     direction is powered on but held back - its compressor-demand bit is off
     while the outdoor unit runs the opposite way (see waiting_for_outdoor_unit).
-    Off without a conflict, and unavailable on a unit that belongs to no
-    outdoor unit, where there is no shared direction to wait on. Disabled by
-    default: it only ever does anything on a multi-split.
+    Off without a conflict. Only created for a unit whose outdoor unit has two
+    or more indoor units, and unavailable again if it drops below that.
     """
 
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "waiting_for_outdoor_unit"
 
     def __init__(self, device: Device) -> None:
@@ -153,8 +191,8 @@ class WaitingForOutdoorUnitBinarySensor(WfRacEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
-        """Only an indoor unit that belongs to an outdoor unit can tell."""
-        return super().available and self.coordinator.outdoor_unit is not None
+        """Only an indoor unit that shares its outdoor unit can tell."""
+        return super().available and _shares_outdoor_unit(self.coordinator)
 
     async def async_added_to_hass(self) -> None:
         """Re-read when a sibling changes the outdoor unit's direction."""

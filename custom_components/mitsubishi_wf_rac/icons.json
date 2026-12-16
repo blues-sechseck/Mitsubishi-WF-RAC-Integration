@@ -33,6 +33,14 @@
                 }
             }
         },
+        "binary_sensor": {
+            "waiting_for_outdoor_unit": {
+                "default": "mdi:timer-sand-complete",
+                "state": {
+                    "on": "mdi:timer-sand"
+                }
+            }
+        },
         "button": {
             "reset_energy_total": {
                 "default": "mdi:restart"
