@@ -147,7 +147,7 @@ def waiting_for_outdoor_unit(device: Device) -> bool | None:
     return wanted != outdoor
 
 
-def _owner(hass: HomeAssistant, entry_id: str) -> ConfigEntry | None:
+def owner_entry(hass: HomeAssistant, entry_id: str) -> ConfigEntry | None:
     """The outdoor unit entry an indoor unit entry belongs to, if any."""
     for entry in hass.config_entries.async_entries(DOMAIN):
         if is_outdoor_unit_entry(entry) and entry_id in entry.data.get(
@@ -192,7 +192,7 @@ def async_release_members(hass: HomeAssistant, entry: ConfigEntry) -> None:
     restart, a reload - keeps them hidden: the outdoor unit comes back.
     """
     for entry_id in entry.data.get(CONF_MEMBERS, ()):
-        owner = _owner(hass, entry_id)
+        owner = owner_entry(hass, entry_id)
         if owner is None or owner.entry_id == entry.entry_id:
             _set_copies_hidden(hass, entry_id, False)
 
@@ -365,7 +365,7 @@ class OutdoorUnit:
         for entry in self.hass.config_entries.async_entries(DOMAIN):
             if entry.entry_id in self.members:
                 continue
-            owner = _owner(self.hass, entry.entry_id)
+            owner = owner_entry(self.hass, entry.entry_id)
             if owner is None or owner.entry_id == self.entry.entry_id:
                 _set_copies_hidden(self.hass, entry.entry_id, False)
             for child in dr.async_entries_for_config_entry(registry, entry.entry_id):

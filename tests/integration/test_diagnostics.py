@@ -113,15 +113,17 @@ async def test_diagnostics_redacts_sensitive_data_and_is_json_serializable(hass)
     }
     assert diagnostics["config_entry"]["version"] == 5
     assert diagnostics["outdoor_group"] == {
+        "assigned": None,
         "units": [
             {
                 "title": "Living room",
+                "assigned": None,
                 "matches": 1,
                 "mismatches": 0,
                 "distinct_compressor_values": 1,
                 "verdict": "unknown",
             }
-        ]
+        ],
     }
     assert diagnostics["service_data_breaker"] == {
         "pause_level": 0,

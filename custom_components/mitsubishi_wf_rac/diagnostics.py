@@ -4,16 +4,44 @@ from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from . import MitsubishiWfRacConfigEntry
-from .outdoor import OutdoorUnit, is_outdoor_unit_entry
+from .outdoor import OutdoorUnit, is_outdoor_unit_entry, owner_entry
 from .outdoor_group import get_tracker
 from .sensor import is_prerelease_build
 
 # These values let a third party identify or control a unit, so diagnostic
 # downloads must remain safe to attach to public issue reports.
 TO_REDACT = {"operator_id", "operatorId", "device_id", "airco_id", "host"}
+
+
+def _outdoor_group_block(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """Detected agreement of this unit's outdoor readings with the others'.
+
+    Members of an outdoor unit no longer ask for these readings, so a verdict
+    that involves one of them stops moving once it is assigned. Those are not
+    listed as findings; the configured membership is named instead.
+    """
+    owner = owner_entry(hass, entry.entry_id)
+    units: list[dict[str, Any]] = []
+    for other_id, stats in get_tracker(hass).summary(entry.entry_id).items():
+        other = hass.config_entries.async_get_entry(other_id)
+        other_owner = owner_entry(hass, other_id)
+        item: dict[str, Any] = {
+            "title": other.title if other else "(removed)",
+            "assigned": other_owner.title if other_owner else None,
+        }
+        if owner is None and other_owner is None:
+            item.update(
+                matches=stats.matches,
+                mismatches=stats.mismatches,
+                distinct_compressor_values=len(stats.frequencies),
+                verdict=stats.verdict,
+            )
+        units.append(item)
+    return {"assigned": owner.title if owner else None, "units": units}
 
 
 async def async_get_config_entry_diagnostics(
@@ -82,22 +110,7 @@ async def async_get_config_entry_diagnostics(
         "service_data_load": device.service_data.load_summary(),
         # Other units whose outdoor-unit readings agree with this one's, which
         # shows whether they hang on the same outdoor unit.
-        "outdoor_group": {
-            "units": [
-                {
-                    "title": (
-                        other.title
-                        if (other := hass.config_entries.async_get_entry(other_id))
-                        else "(removed)"
-                    ),
-                    "matches": stats.matches,
-                    "mismatches": stats.mismatches,
-                    "distinct_compressor_values": len(stats.frequencies),
-                    "verdict": stats.verdict,
-                }
-                for other_id, stats in get_tracker(hass).summary(entry.entry_id).items()
-            ]
-        },
+        "outdoor_group": _outdoor_group_block(hass, entry),
         "aircon": asdict(device.airco),
         # Kept across restarts: the raw frames around every detected defrost
         # and which signal fired, to check the detection against other units.
