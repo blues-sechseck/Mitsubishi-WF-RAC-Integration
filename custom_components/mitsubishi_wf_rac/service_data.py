@@ -1000,6 +1000,16 @@ class ServiceDataChannel:
         stamp = self._read.get(code, self._last_response)
         return None if stamp is None else now - stamp
 
+    def read_time(self, code: int) -> datetime | None:
+        """When this unit last answered the code; None if it never has.
+
+        Unlike _age_of this does not fall back to the last response for any
+        code: the outdoor unit uses it to tell a value answered since it chose
+        this source from one carried over from when the member was last the
+        source and not yet expired (see OutdoorUnit.value).
+        """
+        return self._read.get(code)
+
     @property
     def offset(self) -> timedelta:
         """How long after a poll the operation-data request goes out."""

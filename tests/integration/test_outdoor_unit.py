@@ -42,6 +42,7 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import dt as dt_util
 from tests.unit.live_captures import LIVE_CAPTURES
 
 FREQUENCY = SERVICE_DATA_CODE_BY_FIELD["CompressorFrequency"]
@@ -130,9 +131,18 @@ def _state(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key: str)
 
 
 def _report(device: Device, **fields: object) -> None:
-    """Put readings on a member as a poll would, and tell its listeners."""
+    """Put readings on a member as a poll would, and tell its listeners.
+
+    A real poll stamps when each operation-data code arrived; the outdoor unit
+    reads that to tell a fresh value from one carried across a source hop, so a
+    coded field is stamped here the same way.
+    """
+    now = dt_util.utcnow()
     for name, value in fields.items():
         setattr(device.airco, name, value)
+        code = SERVICE_DATA_CODE_BY_FIELD.get(name)
+        if code is not None and value is not None:
+            device.service_data._note_read(code, now)
     device.async_update_listeners()
 
 
@@ -210,6 +220,49 @@ async def test_a_reading_the_source_lacks_is_unknown_not_another_members(
     assert _unit(outdoor).source is first
     assert first.airco.HotGasTemp is None
     assert _state(hass, outdoor, "sensor", "hot_gas_temp") == STATE_UNKNOWN
+
+
+async def test_a_reading_carried_across_a_source_hop_is_unknown_until_it_arrives(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """A member is only asked for these codes while it is the source, so the
+    reading it still carries from an earlier turn as the source (held by
+    carry_forward until it expires) is stale. When it is chosen again that
+    value is not shown as current until a fresh one arrives."""
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    unit = _unit(outdoor)
+    assert unit.source is first
+
+    # first answers while it is the source.
+    _report(first, CompressorFrequency=30.0)
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", "compressor_frequency") == "30.0"
+
+    # The source hops to second. first keeps its carried 30.0 but is no longer
+    # asked for the code.
+    _report(first, Operation=False)
+    await hass.async_block_till_done()
+    assert unit.source is second
+    _report(second, CompressorFrequency=42.0)
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", "compressor_frequency") == "42.0"
+
+    # The source hops back to first: running again while second stops. Its
+    # 30.0 is from before this turn as the source and must not show as current.
+    _report(first, Operation=True)
+    await hass.async_block_till_done()
+    _report(second, Operation=False)
+    await hass.async_block_till_done()
+    assert unit.source is first
+    assert first.airco.CompressorFrequency == 30.0
+    assert _state(hass, outdoor, "sensor", "compressor_frequency") == STATE_UNKNOWN
+
+    # Once first answers again, the fresh reading is shown.
+    _report(first, CompressorFrequency=31.0)
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", "compressor_frequency") == "31.0"
 
 
 async def test_cool_heat_status_is_taken_from_a_member_with_demand(

@@ -27,10 +27,11 @@ takes that module's 60-second write lock.
 
 from __future__ import annotations
 
+from datetime import datetime
 import logging
 from typing import Any
 
-from pywfrac import Aircon, defrost_detected
+from pywfrac import SERVICE_DATA_CODE_BY_FIELD, Aircon, defrost_detected
 
 from homeassistant.components.climate.const import HVACMode
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -42,6 +43,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 from homeassistant.helpers.entity import Entity
+from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_COMPRESSOR_FREQUENCY,
@@ -240,6 +242,9 @@ class OutdoorUnit:
         self._devices: dict[str, Device] = {}
         self._member_unsubs: dict[str, CALLBACK_TYPE] = {}
         self._source: Device | None = None
+        # When the current source was chosen, so a reading it carried over from
+        # a previous turn as the source is not shown until a fresh one arrives.
+        self._source_since: datetime | None = None
         # The codes our entities need, held on one member: _subscribed_on.
         self._code_unsubs: dict[int, CALLBACK_TYPE] = {}
         self._subscribed_on: Device | None = None
@@ -422,6 +427,7 @@ class OutdoorUnit:
                 current.device_name if current is not None else None,
             )
             self._source = best
+            self._source_since = dt_util.utcnow() if best is not None else None
         self._sync_subscriptions()
 
     def _sync_subscriptions(self) -> None:
@@ -488,11 +494,27 @@ class OutdoorUnit:
         old, and showing that as the outdoor unit's current value would be
         wrong. When the source has not answered this code yet, unknown is the
         honest answer.
+
+        That holds just after a source hop as well. A member is only asked for
+        these codes while it is the source, so a member chosen anew may still
+        carry its last value from when it was the source before - held by
+        carry_forward until it expires. It is shown only once its code has been
+        answered since this member became the source; before that, unknown.
         """
         source = self._source
         if source is None or source.airco is None:
             return None
+        code = SERVICE_DATA_CODE_BY_FIELD.get(field)
+        if code is not None and not self._answered_since_hop(source, code):
+            return None
         return getattr(source.airco, field, None)
+
+    def _answered_since_hop(self, source: Device, code: int) -> bool:
+        """Whether the source has answered the code since it was chosen."""
+        if self._source_since is None:
+            return True
+        answered = source.service_data.read_time(code)
+        return answered is not None and answered >= self._source_since
 
     def outdoor_temperature(self) -> float | None:
         """Outdoor air temperature, with the offset of the member it is from."""

@@ -34,6 +34,7 @@ from custom_components.mitsubishi_wf_rac.sensor import ServiceDataSensor
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from tests.unit.live_captures import LIVE_CAPTURES
 
 FREQUENCY = SERVICE_DATA_CODE_BY_FIELD["CompressorFrequency"]
@@ -46,6 +47,22 @@ type MemberFactory = Callable[[str, str], Awaitable[tuple[MockConfigEntry, Devic
 @callback
 def _noop() -> None:
     """A listener that only exists for its context."""
+
+
+def _report(device: Device, **fields: object) -> None:
+    """Put readings on a member as a poll would, and tell its listeners.
+
+    A real poll stamps when each operation-data code arrived; the outdoor unit
+    reads that to tell a fresh value from one carried across a source hop, so a
+    coded field is stamped here the same way.
+    """
+    now = dt_util.utcnow()
+    for name, value in fields.items():
+        setattr(device.airco, name, value)
+        code = SERVICE_DATA_CODE_BY_FIELD.get(name)
+        if code is not None and value is not None:
+            device.service_data._note_read(code, now)
+    device.async_update_listeners()
 
 
 @pytest.fixture
@@ -253,15 +270,21 @@ async def test_a_copy_reads_through_the_outdoor_unit(
     assert copy.native_value == 12.0
 
     await _outdoor(hass, first_entry, second_entry)
-    first.airco.CompressorFrequency = 32.7
-    first.async_update_listeners()
+    _report(first, CompressorFrequency=32.7)
     await hass.async_block_till_done()
 
     assert copy.native_value == 32.7
     assert copy.available
 
-    # The member it reads from going away hands over to the next.
+    # The member it reads from going away hands over to the next. The new
+    # source was only asked for these codes once it became the source, so its
+    # reading is unknown until its own answer arrives - not the value it still
+    # carried from before.
     notify_indoor_unit_changed(hass, first_entry.entry_id, None)
+    await hass.async_block_till_done()
+    assert copy.native_value is None
+
+    _report(second, CompressorFrequency=12.0)
     await hass.async_block_till_done()
     assert copy.native_value == 12.0
 
