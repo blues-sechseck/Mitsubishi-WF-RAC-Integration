@@ -208,7 +208,7 @@ async def test_a_reading_the_source_lacks_is_unknown_not_another_members(
     assert _state(hass, outdoor, "sensor", "hot_gas_temp") == STATE_UNKNOWN
 
 
-async def test_cool_heat_status_is_taken_from_a_running_member(
+async def test_cool_heat_status_is_taken_from_a_member_with_demand(
     hass: HomeAssistant, member: MemberFactory
 ):
     """A unit that is off does not say what the compressor is doing."""
@@ -216,13 +216,44 @@ async def test_cool_heat_status_is_taken_from_a_running_member(
     on_entry, on = await member("Bathroom", "on_heat")
     outdoor = await _outdoor(hass, off_entry, on_entry)
 
-    _report(on, CoolHotJudge=True)
+    _report(on, CoolHotJudge=True, CompressorRunning=True)
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", "cool_hot_judge") == "heating"
+
+
+async def test_cool_heat_status_is_kept_when_demand_ends(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """The outdoor unit keeps its mode while it idles."""
+    on_entry, on = await member("Bathroom", "on_heat")
+    other_entry, _ = await member("Bedroom", "off")
+    outdoor = await _outdoor(hass, on_entry, other_entry)
+
+    _report(on, CoolHotJudge=True, CompressorRunning=True)
+    await hass.async_block_till_done()
+    _report(on, CompressorRunning=False)
     await hass.async_block_till_done()
     assert _state(hass, outdoor, "sensor", "cool_hot_judge") == "heating"
 
     _report(on, Operation=False)
     await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", "cool_hot_judge") == "heating"
+
+
+async def test_cool_heat_status_is_unknown_before_any_demand(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """A running member without demand says nothing about the outdoor unit."""
+    first_entry, first = await member("Bedroom", "on_cool")
+    second_entry, _ = await member("Bathroom", "off")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    _report(first, Operation=True, CoolHotJudge=False, CompressorRunning=False)
+    await hass.async_block_till_done()
+
+    assert _unit(outdoor).cool_hot_judge() is None
     assert _state(hass, outdoor, "sensor", "cool_hot_judge") == STATE_UNKNOWN
+    assert waiting_for_outdoor_unit(first) is None
 
 
 async def test_cool_heat_status_prefers_a_member_with_compressor_demand(
@@ -240,6 +271,12 @@ async def test_cool_heat_status_prefers_a_member_with_compressor_demand(
     _report(served, Operation=True, CoolHotJudge=True, CompressorRunning=True)
     await hass.async_block_till_done()
 
+    assert _state(hass, outdoor, "sensor", "cool_hot_judge") == "heating"
+
+    # The losing head keeps reporting its own direction; the outdoor unit's
+    # does not follow it once the served head's demand ends.
+    _report(served, CompressorRunning=False)
+    await hass.async_block_till_done()
     assert _state(hass, outdoor, "sensor", "cool_hot_judge") == "heating"
 
 

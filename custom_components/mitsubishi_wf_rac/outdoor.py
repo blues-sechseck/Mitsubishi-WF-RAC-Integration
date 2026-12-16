@@ -125,9 +125,10 @@ def waiting_for_outdoor_unit(device: Device) -> bool | None:
     On a multi-split the compressor serves one direction at a time. A unit set
     to the other direction is powered on but held back: its compressor-demand
     bit is off (it is not the one being served) while the outdoor unit runs the
-    opposite way. Unknown without an outdoor unit to compare against; false
-    when this unit is off, only moving air, being served, or set to the
-    direction the outdoor unit is already running.
+    opposite way. Unknown without an outdoor unit to compare against, or while
+    the outdoor unit's direction has not been seen yet; false when this unit is
+    off, only moving air, being served, or set to the direction the outdoor unit
+    is already running.
     """
     unit = device.outdoor_unit
     if unit is None:
@@ -140,7 +141,7 @@ def waiting_for_outdoor_unit(device: Device) -> bool | None:
         return False
     outdoor = unit.cool_hot_judge()
     if outdoor is None:
-        return False
+        return None
     return wanted != outdoor
 
 
@@ -244,6 +245,8 @@ class OutdoorUnit:
         self._subscribed_on: Device | None = None
         self._listeners: dict[CALLBACK_TYPE, tuple[CALLBACK_TYPE, int | None]] = {}
         self._unsub_signal: CALLBACK_TYPE | None = None
+        # Last direction a member with compressor demand reported.
+        self._last_direction: str | None = None
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -283,6 +286,7 @@ class OutdoorUnit:
             if (device := _loaded_device(self.hass, entry_id)) is not None:
                 self._attach(entry_id, device)
         self._unlink_former_members()
+        self._remember_direction()
         self._select_source()
 
     @callback
@@ -304,6 +308,7 @@ class OutdoorUnit:
         self._detach(entry_id)
         if device is not None:
             self._attach(entry_id, device)
+        self._remember_direction()
         self._select_source()
         self._notify()
 
@@ -465,6 +470,7 @@ class OutdoorUnit:
 
     @callback
     def _async_member_updated(self) -> None:
+        self._remember_direction()
         self._select_source()
         self._notify()
 
@@ -497,30 +503,32 @@ class OutdoorUnit:
         return None
 
     def cool_hot_judge(self) -> str | None:
-        """What the compressor is doing, told by a member it is serving.
+        """The direction the outdoor unit runs in, or None if not known yet.
 
-        Compressor demand (content[9] & 0x02), not just being powered on: in a
-        mode conflict a member in the losing direction is on too, but it is not
-        the one the shared compressor runs for, so it would name the direction
-        the outdoor unit is not running in. A member with demand is one the
-        outdoor unit is serving, so it is preferred. With none demanding - the
-        compressor idle - a running member still gives the last direction
-        rather than flapping to unknown. A unit that is off or only moving air
-        does not say (see the indoor units' own sensor).
+        An indoor unit's CoolHotJudge bit is that unit's own wish, not the
+        outdoor unit's state: in a mode conflict the losing head reports its
+        own, opposite direction while the outdoor unit runs the other way. Only
+        a head the compressor is serving (compressor demand, content[9] & 0x02,
+        on a unit that is running and not fan only) tells the outdoor unit's
+        direction. While none has demand the last direction seen from one is
+        kept, because the outdoor unit holds its mode while it idles: the
+        indoor unit that started first fixes it. Before any head has had
+        demand since this outdoor unit started, the answer is None.
         """
-        fallback: str | None = None
+        self._remember_direction()
+        return self._last_direction
+
+    def _remember_direction(self) -> None:
+        """Keep the direction of a member that currently has demand."""
         for device in self._ranked():
             airco = device.airco
-            if not airco.Operation:
-                continue
-            if airco.OperationMode == HVAC_TRANSLATION[HVACMode.FAN_ONLY]:
-                continue
-            direction = "heating" if airco.CoolHotJudge else "cooling"
-            if airco.CompressorRunning:
-                return direction
-            if fallback is None:
-                fallback = direction
-        return fallback
+            if (
+                airco.Operation
+                and airco.OperationMode != HVAC_TRANSLATION[HVACMode.FAN_ONLY]
+                and airco.CompressorRunning
+            ):
+                self._last_direction = "heating" if airco.CoolHotJudge else "cooling"
+                return
 
     def defrosting(self) -> bool | None:
         """Whether any member sees a defrost; unknown if none can tell."""
