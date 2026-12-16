@@ -456,6 +456,51 @@ async def test_outdoor_temperature_needs_no_operation_data(
     )
 
 
+async def test_energy_total_counts_one_running_member_and_hands_over(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Each running member's counter reports the whole outdoor unit, so the
+    total follows one of them; when it stops, the next running one takes over
+    from its current reading."""
+    first_entry, first = await member("Bedroom", "on_heat")
+    second_entry, second = await member("Bathroom", "on_heat")
+    _report(first, Electric=1.0)
+    _report(second, Electric=3.0)
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    assert float(_state(hass, outdoor, "sensor", "energy-total")) == 0.0
+
+    _report(first, Electric=1.5)
+    _report(second, Electric=3.5)
+    await hass.async_block_till_done()
+    assert float(_state(hass, outdoor, "sensor", "energy-total")) == 0.5
+
+    _report(second, Electric=3.75)
+    _report(first, Operation=False, Electric=1.75)
+    await hass.async_block_till_done()
+    assert float(_state(hass, outdoor, "sensor", "energy-total")) == 0.75
+
+    _report(second, Electric=4.25)
+    await hass.async_block_till_done()
+    assert float(_state(hass, outdoor, "sensor", "energy-total")) == 1.25
+
+
+async def test_energy_total_ignores_a_member_that_is_off(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """A member that is off holds an old counter, however high; only the
+    running member's steps count."""
+    off_entry, off = await member("Bedroom", "off")
+    on_entry, on = await member("Bathroom", "on_heat")
+    _report(off, Electric=9.0)
+    _report(on, Electric=0.0)
+    outdoor = await _outdoor(hass, off_entry, on_entry)
+
+    _report(on, Electric=0.5)
+    _report(off, Electric=9.0)
+    await hass.async_block_till_done()
+    assert float(_state(hass, outdoor, "sensor", "energy-total")) == 0.5
+
+
 async def test_members_become_children_of_the_outdoor_unit(
     hass: HomeAssistant, member: MemberFactory
 ):

@@ -95,7 +95,18 @@ MIRRORED_SENSOR_TYPES = (
     ATTR_OUTDOOR_COIL_TEMP,
     ATTR_OUTDOOR_COIL_RAW,
 )
-HIDDEN_SENSOR_TYPES = (*MIRRORED_SENSOR_TYPES, ATTR_OUTSIDE_TEMPERATURE)
+# The energy counters are per-indoor-unit but each one reports the whole
+# outdoor unit's consumption on a multi-split (#441), so summing them double
+# counts. The outdoor unit carries one copy instead; the per-head copies are
+# hidden like the other outdoor readings. The unique-id tails of the two
+# sensors and their reset button, under this integration's own prefix.
+HIDDEN_ENERGY_SENSOR_TYPES = ("energy", "energy-total")
+ENERGY_RESET_BUTTON_KEY = "reset-energy-total"
+HIDDEN_SENSOR_TYPES = (
+    *MIRRORED_SENSOR_TYPES,
+    ATTR_OUTSIDE_TEMPERATURE,
+    *HIDDEN_ENERGY_SENSOR_TYPES,
+)
 
 
 def membership_signal(entry_id: str) -> str:
@@ -157,12 +168,26 @@ def owner_entry(hass: HomeAssistant, entry_id: str) -> ConfigEntry | None:
     return None
 
 
-def _set_copies_hidden(hass: HomeAssistant, entry_id: str, hidden: bool) -> None:
-    """Hide an indoor unit's copies, or give back the ones we hid.
+def _apply_hidden(
+    registry: er.EntityRegistry, entity_id: str | None, hidden: bool
+) -> None:
+    """Hide an entity we are taking over, or give back one we hid.
 
     Only hidden_by is touched, and only ever set where nobody hid the entity
     and cleared where we did: a user's own hiding or disabling stands.
     """
+    if entity_id is None or (registered := registry.async_get(entity_id)) is None:
+        return
+    if hidden and registered.hidden_by is None:
+        registry.async_update_entity(
+            entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION
+        )
+    elif not hidden and registered.hidden_by is er.RegistryEntryHider.INTEGRATION:
+        registry.async_update_entity(entity_id, hidden_by=None)
+
+
+def _set_copies_hidden(hass: HomeAssistant, entry_id: str, hidden: bool) -> None:
+    """Hide an indoor unit's copies, or give back the ones we hid."""
     entry = hass.config_entries.async_get_entry(entry_id)
     if entry is None or is_outdoor_unit_entry(entry):
         return
@@ -171,17 +196,21 @@ def _set_copies_hidden(hass: HomeAssistant, entry_id: str, hidden: bool) -> None
         return
     registry = er.async_get(hass)
     for kind in HIDDEN_SENSOR_TYPES:
-        entity_id = registry.async_get_entity_id(
-            "sensor", DOMAIN, f"{DOMAIN}-{airco_id}-{kind}-sensor"
+        _apply_hidden(
+            registry,
+            registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{DOMAIN}-{airco_id}-{kind}-sensor"
+            ),
+            hidden,
         )
-        if entity_id is None or (registered := registry.async_get(entity_id)) is None:
-            continue
-        if hidden and registered.hidden_by is None:
-            registry.async_update_entity(
-                entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION
-            )
-        elif not hidden and registered.hidden_by is er.RegistryEntryHider.INTEGRATION:
-            registry.async_update_entity(entity_id, hidden_by=None)
+    # The reset button is a button, not a sensor; it follows the total it resets.
+    _apply_hidden(
+        registry,
+        registry.async_get_entity_id(
+            "button", DOMAIN, f"{DOMAIN}-{airco_id}-{ENERGY_RESET_BUTTON_KEY}"
+        ),
+        hidden,
+    )
 
 
 @callback
@@ -266,6 +295,14 @@ class OutdoorUnit:
     def source(self) -> Device | None:
         """The member the readings currently come from."""
         return self._source
+
+    def loaded_members(self) -> list[Device]:
+        """The members that are loaded, in the order they were picked."""
+        return [
+            self._devices[entry_id]
+            for entry_id in self.members
+            if entry_id in self._devices
+        ]
 
     @property
     def available(self) -> bool:
