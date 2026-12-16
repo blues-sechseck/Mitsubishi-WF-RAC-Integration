@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Lägg till en luftkonditionering",
+          "outdoor_unit": "Lägg till en utomhusenhet för redan inställda inomhusenheter"
+        },
         "data": {
           "host": "Värd",
           "port": "Port",
@@ -13,6 +17,42 @@
           "host": "Den lokala IP-adressen till luftkonditioneringens trådlösa modul. En ändrad adress upptäcks när modulen annonserar sig igen. Ge modulen en fast adress i routern, eller rätta den här om det inte fungerar.",
           "port": "Porten som modulens lokala API lyssnar på. Låt den vara 51443 om inte din modul annonserar en annan.",
           "force_update": "Lägg till den här luftkonditioneringen även om en annan post redan använder samma IP-adress. Avsett för att lägga till en enhet på nytt när dess gamla post har försvunnit: modulen tar bara emot en anslutning åt gången, så två poster som hämtar data från den ger fel i loggen."
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Värd",
+          "port": "Port",
+          "force_update": "Ignorera dubblerad IP-adress"
+        },
+        "description": "Fyll i rätt uppgifter för att lägga till luftkonditioneringen manuellt",
+        "title": "Anslutningsuppgifter för WF-RAC AC",
+        "data_description": {
+          "host": "Den lokala IP-adressen till luftkonditioneringens trådlösa modul. En ändrad adress upptäcks när modulen annonserar sig igen. Ge modulen en fast adress i routern, eller rätta den här om det inte fungerar.",
+          "port": "Porten som modulens lokala API lyssnar på. Låt den vara 51443 om inte din modul annonserar en annan.",
+          "force_update": "Lägg till den här luftkonditioneringen även om en annan post redan använder samma IP-adress. Avsett för att lägga till en enhet på nytt när dess gamla post har försvunnit: modulen tar bara emot en anslutning åt gången, så två poster som hämtar data från den ger fel i loggen."
+        }
+      },
+      "outdoor_unit": {
+        "title": "Utomhusenhet",
+        "description": "Utomhusenhetens värden (kompressorfrekvens, driftström, varmgastemperatur, utomhusbatteri, utetemperatur) kommer in via inomhusenheterna och visas tillsammans med dem. På en multisplit rapporterar varje inomhusenhet som delar utomhusenheten dem med samma värde. Det här lägger till utomhusenheten som en egen enhet som läser dem en gång, från den inomhusenhet som just nu kan leverera dem. Den ansluter inte till något själv, och inomhusenheterna förblir som de är.",
+        "data": {
+          "name": "Namn",
+          "members": "Inomhusenheter"
+        },
+        "data_description": {
+          "name": "Vad utomhusenhetens enhet heter. Dess entiteter får namn efter den.",
+          "members": "Inomhusenheterna som är anslutna till den här utomhusenheten: en på en singelsplit, alla som delar den på en multisplit. Enheter som redan hör till en annan utomhusenhet visas inte."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Den här utomhusenhetens inomhusenheter",
+        "description": "Ändra vilka inomhusenheter som delar den här utomhusenheten.",
+        "data": {
+          "members": "Inomhusenheter"
+        },
+        "data_description": {
+          "members": "Inomhusenheterna som är anslutna till den här utomhusenheten: en på en singelsplit, alla som delar den på en multisplit. Enheter som redan hör till en annan utomhusenhet visas inte."
         }
       },
       "discovery_confirm": {
@@ -43,13 +83,15 @@
       "cannot_connect": "Det gick inte att ansluta till luftkonditioneringen: {reason}",
       "invalid_host": "Ogiltigt värdnamn eller ogiltig IP-adress",
       "host_already_configured": "Luftkonditioneringens IP är redan konfigurerad som [{error_name}]",
-      "too_many_devices_registered": "För många enheter är registrerade för den här luftkonditioneringen. Ta bort en enhet (i appen) eller återställ modulen till fabriksinställningar."
+      "too_many_devices_registered": "För många enheter är registrerade för den här luftkonditioneringen. Ta bort en enhet (i appen) eller återställ modulen till fabriksinställningar.",
+      "too_few_members": "Välj minst en inomhusenhet."
     },
     "abort": {
       "existing_instance_updated": "Den befintliga konfigurationen uppdaterades.",
       "already_configured": "Tjänsten är redan konfigurerad",
       "reconfigure_successful": "Omkonfigureringen lyckades",
-      "wrong_device": "Det här är en annan luftkonditionering än den som posten skapades för. Peka tillbaka till den ursprungliga enheten, eller lägg till den andra som en egen post."
+      "wrong_device": "Det här är en annan luftkonditionering än den som posten skapades för. Peka tillbaka till den ursprungliga enheten, eller lägg till den andra som en egen post.",
+      "not_enough_indoor_units": "Alla inomhusenheter hör redan till en utomhusenhet. Lägg först till en inomhusenhet."
     }
   },
   "issues": {
@@ -276,7 +318,7 @@
         "name": "Modellnummer"
       },
       "cool_hot_judge": {
-        "name": "Kyl-/värmebedömning",
+        "name": "Driftriktning",
         "state": {
           "cooling": "Kyla",
           "heating": "Värme"
@@ -495,6 +537,9 @@
       },
       "defrost": {
         "name": "Avfrostning"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "Väntar på utomhusenhet"
       }
     },
     "button": {

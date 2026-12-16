@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Ajouter un climatiseur",
+          "outdoor_unit": "Ajouter une unité extérieure pour des unités intérieures déjà configurées"
+        },
         "data": {
           "host": "Hôte",
           "port": "Port",
@@ -13,6 +17,42 @@
           "host": "L'adresse IP locale du module sans fil du climatiseur. Une adresse modifiée est reprise dès que le module s'annonce à nouveau ; attribuez-lui une adresse fixe dans votre routeur, ou corrigez-la ici si ce n'est pas le cas.",
           "port": "Le port sur lequel l'API locale du module écoute. Laissez 51443, sauf si votre module en annonce un autre.",
           "force_update": "Ajoute ce climatiseur même si une autre entrée utilise déjà cette adresse IP. Prévu pour rajouter un appareil dont l'ancienne entrée a disparu : le module n'accepte qu'une connexion à la fois, donc deux entrées qui l'interrogent provoqueront des erreurs dans le journal."
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Hôte",
+          "port": "Port",
+          "force_update": "Ignorer l'adresse IP en double"
+        },
+        "description": "Renseignez les informations correctes pour ajouter le climatiseur manuellement.",
+        "title": "Informations de connexion du climatiseur WF-RAC",
+        "data_description": {
+          "host": "L'adresse IP locale du module sans fil du climatiseur. Une adresse modifiée est reprise dès que le module s'annonce à nouveau ; attribuez-lui une adresse fixe dans votre routeur, ou corrigez-la ici si ce n'est pas le cas.",
+          "port": "Le port sur lequel l'API locale du module écoute. Laissez 51443, sauf si votre module en annonce un autre.",
+          "force_update": "Ajoute ce climatiseur même si une autre entrée utilise déjà cette adresse IP. Prévu pour rajouter un appareil dont l'ancienne entrée a disparu : le module n'accepte qu'une connexion à la fois, donc deux entrées qui l'interrogent provoqueront des erreurs dans le journal."
+        }
+      },
+      "outdoor_unit": {
+        "title": "Unité extérieure",
+        "description": "Les valeurs de l'unité extérieure (fréquence du compresseur, courant de fonctionnement, température des gaz chauds, échangeur extérieur, température extérieure) arrivent par les unités intérieures et sont listées avec elles. Sur un multi-split, chaque unité intérieure raccordée à la même unité extérieure les rapporte avec la même valeur. Cette étape crée l'unité extérieure comme appareil à part entière, qui les lit une seule fois, auprès de l'unité intérieure qui peut les fournir à ce moment-là. Elle ne se connecte à rien elle-même, et les unités intérieures restent telles quelles.",
+        "data": {
+          "name": "Nom",
+          "members": "Unités intérieures"
+        },
+        "data_description": {
+          "name": "Le nom de l'appareil de l'unité extérieure. Ses entités en portent le nom.",
+          "members": "Les unités intérieures raccordées à cette unité extérieure : une seule sur un mono-split, toutes celles qui la partagent sur un multi-split. Les unités qui appartiennent déjà à une autre unité extérieure ne sont pas proposées."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Unités intérieures de cette unité extérieure",
+        "description": "Modifier les unités intérieures qui partagent cette unité extérieure.",
+        "data": {
+          "members": "Unités intérieures"
+        },
+        "data_description": {
+          "members": "Les unités intérieures raccordées à cette unité extérieure : une seule sur un mono-split, toutes celles qui la partagent sur un multi-split. Les unités qui appartiennent déjà à une autre unité extérieure ne sont pas proposées."
         }
       },
       "discovery_confirm": {
@@ -43,13 +83,15 @@
       "cannot_connect": "Impossible de se connecter au climatiseur : {reason}",
       "invalid_host": "Nom d'hôte ou adresse IP non valide",
       "host_already_configured": "L'IP du climatiseur est déjà configurée sous [{error_name}]",
-      "too_many_devices_registered": "Trop d'appareils sont enregistrés sur ce climatiseur. Supprimez un appareil (dans l'application) ou réinitialisez le module aux paramètres d'usine."
+      "too_many_devices_registered": "Trop d'appareils sont enregistrés sur ce climatiseur. Supprimez un appareil (dans l'application) ou réinitialisez le module aux paramètres d'usine.",
+      "too_few_members": "Sélectionnez au moins une unité intérieure."
     },
     "abort": {
       "existing_instance_updated": "La configuration existante a été mise à jour.",
       "already_configured": "Le service est déjà configuré",
       "reconfigure_successful": "La reconfiguration a réussi",
-      "wrong_device": "Il s'agit d'un autre climatiseur que celui pour lequel cette entrée a été configurée. Redirigez-la vers l'appareil d'origine, ou ajoutez l'autre comme entrée distincte."
+      "wrong_device": "Il s'agit d'un autre climatiseur que celui pour lequel cette entrée a été configurée. Redirigez-la vers l'appareil d'origine, ou ajoutez l'autre comme entrée distincte.",
+      "not_enough_indoor_units": "Toutes les unités intérieures appartiennent déjà à une unité extérieure. Ajoutez d'abord une unité intérieure."
     }
   },
   "issues": {
@@ -276,7 +318,7 @@
         "name": "Numéro de modèle"
       },
       "cool_hot_judge": {
-        "name": "Décision froid/chaud",
+        "name": "Sens de fonctionnement",
         "state": {
           "cooling": "Refroidissement",
           "heating": "Chauffage"
@@ -495,6 +537,9 @@
       },
       "defrost": {
         "name": "Dégivrage"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "En attente de l'unité extérieure"
       }
     },
     "button": {

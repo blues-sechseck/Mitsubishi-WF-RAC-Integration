@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any, Final
@@ -335,6 +336,20 @@ RESEARCH_SERVICE_DATA_CODES: Final = (
     0x05,  # the setpoint the unit works with internally
 )
 RESEARCH_CONTEXT: Final = "research_data"
+
+
+@dataclass(frozen=True)
+class OutdoorUnitCode:
+    """Listener context an outdoor unit holds on the member it reads from.
+
+    While an indoor unit belongs to an outdoor unit, the outdoor-unit codes its
+    own sensors subscribe are not requested from it (see
+    Device._subscribed_service_data_codes); this context is what still makes
+    the one member the outdoor unit reads from ask for them.
+    """
+
+    code: int
+
 
 # Research codes asked in every request once they answer, instead of waiting
 # for their turn in the rotation: 0x0D shows a state for about two to six
@@ -984,6 +999,16 @@ class ServiceDataChannel:
         """How old a code's value is; None if nothing has ever arrived."""
         stamp = self._read.get(code, self._last_response)
         return None if stamp is None else now - stamp
+
+    def read_time(self, code: int) -> datetime | None:
+        """When this unit last answered the code; None if it never has.
+
+        Unlike _age_of this does not fall back to the last response for any
+        code: the outdoor unit uses it to tell a value answered since it chose
+        this source from one carried over from when the member was last the
+        source and not yet expired (see OutdoorUnit.value).
+        """
+        return self._read.get(code)
 
     @property
     def offset(self) -> timedelta:

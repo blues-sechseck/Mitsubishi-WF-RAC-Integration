@@ -12,13 +12,21 @@ from homeassistant.components.binary_sensor import (  # type: ignore[attr-define
     BinarySensorEntity,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MitsubishiWfRacConfigEntry
 from .const import DOMAIN
 from .coordinator import Device
 from .entity import WfRacEntity
+from .outdoor import (
+    OutdoorUnit,
+    OutdoorUnitEntity,
+    is_outdoor_unit_entry,
+    membership_signal,
+    waiting_for_outdoor_unit,
+)
 
 # Read-only as far as the device is concerned: the coordinator does the
 # polling, and nothing on this platform sends a request of its own.
@@ -31,6 +39,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up binary sensor entries."""
+
+    if is_outdoor_unit_entry(entry):
+        unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
+        async_add_entities([OutdoorUnitDefrostBinarySensor(unit)])
+        return
 
     device: Device = entry.runtime_data.device
 
@@ -53,6 +66,48 @@ async def async_setup_entry(
         entities.append(OccupancyBinarySensor(device))
 
     async_add_entities(entities)
+
+    if not device.reduced_status_block:
+        _add_waiting_sensor_once_shared(hass, entry, device, async_add_entities)
+
+
+def _shares_outdoor_unit(device: Device) -> bool:
+    """Whether the unit belongs to an outdoor unit with several indoor units."""
+    unit = device.outdoor_unit
+    return unit is not None and len(unit.members) >= 2
+
+
+@callback
+def _add_waiting_sensor_once_shared(
+    hass: HomeAssistant,
+    entry: MitsubishiWfRacConfigEntry,
+    device: Device,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Create the waiting sensor as soon as the unit shares an outdoor unit.
+
+    Units without one, or on a single-split, never get it. The outdoor unit
+    attaches after the module's platforms are set up, and members can be
+    added later, so this follows the membership signal until the entity
+    exists. A later shrink is handled by the entity being unavailable.
+    """
+    unsub: CALLBACK_TYPE | None = None
+
+    @callback
+    def _check() -> None:
+        nonlocal unsub
+        if not _shares_outdoor_unit(device):
+            return
+        if unsub is not None:
+            unsub()
+            unsub = None
+        async_add_entities([WaitingForOutdoorUnitBinarySensor(device)])
+
+    if _shares_outdoor_unit(device):
+        _check()
+        return
+    unsub = async_dispatcher_connect(hass, membership_signal(device.entry_id), _check)
+    entry.async_on_unload(unsub)
 
 
 class ProblemBinarySensor(WfRacEntity, BinarySensorEntity):
@@ -111,6 +166,66 @@ class CompressorBinarySensor(WfRacEntity, BinarySensorEntity):
 
     def _update_state(self) -> None:
         self._attr_is_on = self.coordinator.airco.CompressorRunning
+
+
+class WaitingForOutdoorUnitBinarySensor(WfRacEntity, BinarySensorEntity):
+    """On while the shared outdoor unit runs the other way for a sibling.
+
+    A multi-split serves one direction at a time. A unit set to the other
+    direction is powered on but held back - its compressor-demand bit is off
+    while the outdoor unit runs the opposite way (see waiting_for_outdoor_unit).
+    Off without a conflict. Only created for a unit whose outdoor unit has two
+    or more indoor units, and unavailable again if it drops below that.
+    """
+
+    _attr_translation_key = "waiting_for_outdoor_unit"
+
+    def __init__(self, device: Device) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(device)
+        self._attr_unique_id = (
+            f"{DOMAIN}-{device.airco_id_lower}-waiting-for-outdoor-unit"
+        )
+        self._unit_unsub: CALLBACK_TYPE | None = None
+        self._apply_state()
+
+    @property
+    def available(self) -> bool:
+        """Only an indoor unit that shares its outdoor unit can tell."""
+        return super().available and _shares_outdoor_unit(self.coordinator)
+
+    async def async_added_to_hass(self) -> None:
+        """Re-read when a sibling changes the outdoor unit's direction."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                membership_signal(self.coordinator.entry_id),
+                self._async_follow_outdoor_unit,
+            )
+        )
+        self.async_on_remove(self._stop_following)
+        if self.coordinator.outdoor_unit is not None:
+            self._async_follow_outdoor_unit()
+
+    @callback
+    def _async_follow_outdoor_unit(self) -> None:
+        self._stop_following()
+        if (unit := self.coordinator.outdoor_unit) is not None:
+            self._unit_unsub = unit.async_add_listener(self._handle_coordinator_update)
+        self._handle_coordinator_update()
+
+    @callback
+    def _stop_following(self) -> None:
+        if self._unit_unsub is not None:
+            self._unit_unsub()
+            self._unit_unsub = None
+
+    def _mark_state_unknown(self) -> None:
+        self._attr_is_on = None
+
+    def _update_state(self) -> None:
+        self._attr_is_on = waiting_for_outdoor_unit(self.coordinator)
 
 
 class ExternalControlBinarySensor(WfRacEntity, BinarySensorEntity):
@@ -221,3 +336,23 @@ class DefrostBinarySensor(WfRacEntity, BinarySensorEntity):
 
     def _update_state(self) -> None:
         self._attr_is_on = defrost_detected(self.coordinator.airco)
+
+
+class OutdoorUnitDefrostBinarySensor(OutdoorUnitEntity, BinarySensorEntity):
+    """Whether the shared outdoor unit is defrosting.
+
+    A defrost is the outdoor unit's, and every indoor unit that is heating
+    reports it; a unit that is off cannot tell. On as soon as one member says
+    so, unknown while none of them can judge.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "defrost"
+
+    def __init__(self, unit: OutdoorUnit) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(unit, "defrost")
+
+    def _update_state(self) -> None:
+        self._attr_is_on = self._unit.defrosting()

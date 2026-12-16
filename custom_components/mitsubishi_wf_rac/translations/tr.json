@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Klima ekle",
+          "outdoor_unit": "Önceden kurulmuş iç üniteler için bir dış ünite ekle"
+        },
         "data": {
           "host": "Ana bilgisayar",
           "port": "Bağlantı noktası",
@@ -13,6 +17,42 @@
           "host": "Klimanın kablosuz modülünün yerel IP adresi. Adres değişirse, modül kendini yeniden duyurduğunda yeni adres alınır; modüle yönlendiricinizde sabit bir adres verin ya da bu gerçekleşmezse adresi buradan düzeltin.",
           "port": "Modülün yerel API'sinin dinlediği bağlantı noktası. Modülünüz farklı bir değer duyurmuyorsa 51443 olarak bırakın.",
           "force_update": "Başka bir kayıt aynı IP adresini kullanıyor olsa bile bu klimayı ekler. Eski kaydı kaybolmuş bir cihazı yeniden eklemek içindir: modül aynı anda yalnızca bir bağlantı kabul eder, bu yüzden onu sorgulayan iki kayıt günlükte hata üretir."
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Ana bilgisayar",
+          "port": "Bağlantı noktası",
+          "force_update": "Yinelenen IP adresini yoksay"
+        },
+        "description": "Klimayı elle eklemek için lütfen doğru bilgileri girin",
+        "title": "WF-RAC klima bağlantı bilgileri",
+        "data_description": {
+          "host": "Klimanın kablosuz modülünün yerel IP adresi. Adres değişirse, modül kendini yeniden duyurduğunda yeni adres alınır; modüle yönlendiricinizde sabit bir adres verin ya da bu gerçekleşmezse adresi buradan düzeltin.",
+          "port": "Modülün yerel API'sinin dinlediği bağlantı noktası. Modülünüz farklı bir değer duyurmuyorsa 51443 olarak bırakın.",
+          "force_update": "Başka bir kayıt aynı IP adresini kullanıyor olsa bile bu klimayı ekler. Eski kaydı kaybolmuş bir cihazı yeniden eklemek içindir: modül aynı anda yalnızca bir bağlantı kabul eder, bu yüzden onu sorgulayan iki kayıt günlükte hata üretir."
+        }
+      },
+      "outdoor_unit": {
+        "title": "Dış ünite",
+        "description": "Dış ünitenin değerleri (kompresör frekansı, çalışma akımı, sıcak gaz sıcaklığı, dış eşanjör, dış hava sıcaklığı) iç üniteler üzerinden gelir ve onlarla birlikte listelenir. Multi-split sistemde, dış üniteyi paylaşan her iç ünite bunları aynı değerle bildirir. Bu adım, dış üniteyi bunları tek seferde okuyan ayrı bir cihaz olarak ekler; değerler o anda sunabilen iç üniteden alınır. Kendisi hiçbir şeye bağlanmaz, iç üniteler olduğu gibi kalır.",
+        "data": {
+          "name": "Ad",
+          "members": "İç üniteler"
+        },
+        "data_description": {
+          "name": "Dış ünite cihazının adı. Varlıkları bu ada göre adlandırılır.",
+          "members": "Bu dış üniteye bağlı iç üniteler: single-split sistemde bir tane, multi-split sistemde onu paylaşanların hepsi. Zaten başka bir dış üniteye ait olan üniteler listelenmez."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Bu dış ünitenin iç üniteleri",
+        "description": "Bu dış üniteyi hangi iç ünitelerin paylaştığını değiştirin.",
+        "data": {
+          "members": "İç üniteler"
+        },
+        "data_description": {
+          "members": "Bu dış üniteye bağlı iç üniteler: single-split sistemde bir tane, multi-split sistemde onu paylaşanların hepsi. Zaten başka bir dış üniteye ait olan üniteler listelenmez."
         }
       },
       "discovery_confirm": {
@@ -43,13 +83,15 @@
       "cannot_connect": "Klimaya bağlanılamadı: {reason}",
       "invalid_host": "Geçersiz ana bilgisayar adı veya IP adresi",
       "host_already_configured": "Klima IP adresi zaten [{error_name}] olarak yapılandırılmış",
-      "too_many_devices_registered": "Bu klima için çok fazla cihaz kayıtlı. Lütfen (uygulamadan) bir cihazı silin veya modülü fabrika ayarlarına sıfırlayın."
+      "too_many_devices_registered": "Bu klima için çok fazla cihaz kayıtlı. Lütfen (uygulamadan) bir cihazı silin veya modülü fabrika ayarlarına sıfırlayın.",
+      "too_few_members": "En az bir iç ünite seçin."
     },
     "abort": {
       "existing_instance_updated": "Mevcut yapılandırma güncellendi.",
       "already_configured": "Hizmet zaten yapılandırılmış",
       "reconfigure_successful": "Yeniden yapılandırma başarılı",
-      "wrong_device": "Bu, bu kaydın kurulduğu klimadan farklı bir klima. Adresi yeniden asıl cihaza çevirin ya da diğerini ayrı bir kayıt olarak ekleyin."
+      "wrong_device": "Bu, bu kaydın kurulduğu klimadan farklı bir klima. Adresi yeniden asıl cihaza çevirin ya da diğerini ayrı bir kayıt olarak ekleyin.",
+      "not_enough_indoor_units": "Her iç ünite zaten bir dış üniteye bağlı. Önce bir iç ünite ekleyin."
     }
   },
   "issues": {
@@ -276,7 +318,7 @@
         "name": "Model numarası"
       },
       "cool_hot_judge": {
-        "name": "Soğutma/ısıtma tespiti",
+        "name": "Çalışma yönü",
         "state": {
           "cooling": "Soğutma",
           "heating": "Isıtma"
@@ -495,6 +537,9 @@
       },
       "defrost": {
         "name": "Buz çözme"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "Dış ünite bekleniyor"
       }
     },
     "button": {

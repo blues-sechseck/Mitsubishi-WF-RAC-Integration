@@ -5,16 +5,22 @@
       "cannot_connect": "无法连接到空调：{reason}",
       "invalid_host": "主机名或 IP 地址无效",
       "host_already_configured": "空调 IP 已被配置为 [{error_name}]",
-      "too_many_devices_registered": "此空调已注册了太多设备。请在应用中删除一个设备或对模块进行出厂重置。"
+      "too_many_devices_registered": "此空调已注册了太多设备。请在应用中删除一个设备或对模块进行出厂重置。",
+      "too_few_members": "请至少选择一台室内机。"
     },
     "abort": {
       "existing_instance_updated": "已更新现有配置。",
       "already_configured": "空调已配置",
       "reconfigure_successful": "重新配置成功",
-      "wrong_device": "此地址上响应的空调与创建此条目时的设备不同。请改回原设备的地址，或将另一台设备添加为独立条目。"
+      "wrong_device": "此地址上响应的空调与创建此条目时的设备不同。请改回原设备的地址，或将另一台设备添加为独立条目。",
+      "not_enough_indoor_units": "每台室内机都已属于某台室外机。请先添加一台室内机。"
     },
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "添加空调",
+          "outdoor_unit": "为已设置的室内机添加室外机"
+        },
         "data": {
           "host": "主机（IP）地址",
           "port": "端口",
@@ -27,6 +33,42 @@
         },
         "description": "请填写正确的信息以手动添加空调",
         "title": "WF-RAC 空调连接信息"
+      },
+      "airco": {
+        "data": {
+          "host": "主机（IP）地址",
+          "port": "端口",
+          "force_update": "忽略重复的 IP 地址"
+        },
+        "data_description": {
+          "host": "空调无线模块的本地 IP 地址。地址变化后，模块再次通告自身时即会被采用；请在路由器中为该模块分配固定地址，若未生效则在此更正。",
+          "port": "模块本地接口监听的端口。除非模块通告了其他端口，否则保持 51443。",
+          "force_update": "即使已有另一个条目使用相同的 IP 地址，仍然添加此空调。适用于旧条目丢失后重新添加设备：模块一次只接受一个连接，两个条目同时轮询会在日志中产生错误。"
+        },
+        "description": "请填写正确的信息以手动添加空调",
+        "title": "WF-RAC 空调连接信息"
+      },
+      "outdoor_unit": {
+        "title": "室外机",
+        "description": "室外机的数值（压缩机频率、运行电流、排气温度、室外换热器、室外温度）经由室内机传来，并与室内机一同列出。在多联机中，共用同一台室外机的每台室内机都会报告相同的数值。此处会把室外机添加为独立设备，只读取一次，数据来自当前能够提供这些数值的室内机。它自身不连接任何东西，室内机保持原样。",
+        "data": {
+          "name": "名称",
+          "members": "室内机"
+        },
+        "data_description": {
+          "name": "室外机设备的名称。其实体按此命名。",
+          "members": "连接到这台室外机的室内机：一拖一时选一台，多联机时选所有共用它的室内机。已属于其他室外机的室内机不会列出。"
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "这台室外机的室内机",
+        "description": "更改共用这台室外机的室内机。",
+        "data": {
+          "members": "室内机"
+        },
+        "data_description": {
+          "members": "连接到这台室外机的室内机：一拖一时选一台，多联机时选所有共用它的室内机。已属于其他室外机的室内机不会列出。"
+        }
       },
       "discovery_confirm": {
         "description": "发现了空调，ID: {id}，IP: {host}，端口: {port}。通常应为 51443——如不同请在下方更正。",
@@ -393,7 +435,7 @@
         "name": "型号编号"
       },
       "cool_hot_judge": {
-        "name": "冷热判断",
+        "name": "运行方向",
         "state": {
           "cooling": "制冷",
           "heating": "制热"
@@ -490,6 +532,9 @@
       },
       "defrost": {
         "name": "除霜"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "等待室外机"
       }
     },
     "update": {

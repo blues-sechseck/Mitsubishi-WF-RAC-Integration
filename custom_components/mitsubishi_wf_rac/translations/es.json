@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Añadir un aire acondicionado",
+          "outdoor_unit": "Añadir una unidad exterior para unidades interiores ya configuradas"
+        },
         "data": {
           "host": "Host",
           "port": "Puerto",
@@ -13,6 +17,42 @@
           "host": "La dirección IP local del módulo inalámbrico del aire acondicionado. Si la dirección cambia, se detecta cuando el módulo vuelve a anunciarse; asigna una dirección fija al módulo en tu router o corrígela aquí si no ocurre.",
           "port": "El puerto en el que escucha la API local del módulo. Déjalo en 51443 salvo que tu módulo anuncie otro distinto.",
           "force_update": "Añade este aire acondicionado aunque otra entrada ya use esta dirección IP. Pensado para volver a añadir una unidad cuya entrada anterior se perdió: el módulo admite una sola conexión a la vez, así que dos entradas consultándolo generarán errores en el registro."
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Host",
+          "port": "Puerto",
+          "force_update": "Ignorar dirección IP duplicada"
+        },
+        "description": "Introduce los datos correctos para añadir el aire acondicionado manualmente",
+        "title": "Datos de conexión del aire acondicionado WF-RAC",
+        "data_description": {
+          "host": "La dirección IP local del módulo inalámbrico del aire acondicionado. Si la dirección cambia, se detecta cuando el módulo vuelve a anunciarse; asigna una dirección fija al módulo en tu router o corrígela aquí si no ocurre.",
+          "port": "El puerto en el que escucha la API local del módulo. Déjalo en 51443 salvo que tu módulo anuncie otro distinto.",
+          "force_update": "Añade este aire acondicionado aunque otra entrada ya use esta dirección IP. Pensado para volver a añadir una unidad cuya entrada anterior se perdió: el módulo admite una sola conexión a la vez, así que dos entradas consultándolo generarán errores en el registro."
+        }
+      },
+      "outdoor_unit": {
+        "title": "Unidad exterior",
+        "description": "Los valores de la unidad exterior (frecuencia del compresor, corriente de funcionamiento, temperatura del gas caliente, batería exterior y temperatura exterior) llegan a través de las unidades interiores y aparecen junto a ellas. En un multi-split, cada unidad interior que comparte la unidad exterior los informa con el mismo valor. Esto crea la unidad exterior como un dispositivo propio que los lee una sola vez, de la unidad interior que pueda entregarlos en ese momento. No se conecta a nada por sí misma y las unidades interiores no cambian.",
+        "data": {
+          "name": "Nombre",
+          "members": "Unidades interiores"
+        },
+        "data_description": {
+          "name": "Cómo se llama el dispositivo de la unidad exterior. Sus entidades llevan ese nombre.",
+          "members": "Las unidades interiores conectadas a esta unidad exterior: una en un single-split, todas las que la comparten en un multi-split. Las unidades que ya pertenecen a otra unidad exterior no aparecen en la lista."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Unidades interiores de esta unidad exterior",
+        "description": "Cambia qué unidades interiores comparten esta unidad exterior.",
+        "data": {
+          "members": "Unidades interiores"
+        },
+        "data_description": {
+          "members": "Las unidades interiores conectadas a esta unidad exterior: una en un single-split, todas las que la comparten en un multi-split. Las unidades que ya pertenecen a otra unidad exterior no aparecen en la lista."
         }
       },
       "discovery_confirm": {
@@ -43,13 +83,15 @@
       "cannot_connect": "No se pudo conectar con el aire acondicionado: {reason}",
       "invalid_host": "Nombre de host o dirección IP no válidos",
       "host_already_configured": "La IP del aire acondicionado ya está configurada como [{error_name}]",
-      "too_many_devices_registered": "Hay demasiados dispositivos registrados para este aire acondicionado. Elimina un dispositivo (en la aplicación) o restablece el módulo a los valores de fábrica."
+      "too_many_devices_registered": "Hay demasiados dispositivos registrados para este aire acondicionado. Elimina un dispositivo (en la aplicación) o restablece el módulo a los valores de fábrica.",
+      "too_few_members": "Elige al menos una unidad interior."
     },
     "abort": {
       "existing_instance_updated": "Se ha actualizado la configuración existente.",
       "already_configured": "El servicio ya está configurado",
       "reconfigure_successful": "La reconfiguración se ha realizado correctamente",
-      "wrong_device": "Este es un aire acondicionado distinto de aquel para el que se creó esta entrada. Vuelve a apuntar a la unidad original o añade la otra como entrada independiente."
+      "wrong_device": "Este es un aire acondicionado distinto de aquel para el que se creó esta entrada. Vuelve a apuntar a la unidad original o añade la otra como entrada independiente.",
+      "not_enough_indoor_units": "Todas las unidades interiores ya pertenecen a una unidad exterior. Añade primero una unidad interior."
     }
   },
   "issues": {
@@ -276,7 +318,7 @@
         "name": "Número de modelo"
       },
       "cool_hot_judge": {
-        "name": "Evaluación frío/calor",
+        "name": "Dirección de funcionamiento",
         "state": {
           "cooling": "Refrigeración",
           "heating": "Calefacción"
@@ -495,6 +537,9 @@
       },
       "defrost": {
         "name": "Desescarche"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "Esperando a la unidad exterior"
       }
     },
     "button": {
