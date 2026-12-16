@@ -64,8 +64,8 @@ from .foreign_writers import (
     ForeignWriterWatch,
 )
 from .home_leave import HomeLeaveMode
+from .outdoor_group import OUTDOOR_UNIT_CODES
 from .service_data import (
-    OUTDOOR_UNIT_CODES,
     RESEARCH_CONTEXT,
     SERVICE_DATA_DEPENDS_ON,
     SERVICE_DATA_PIGGYBACK_CODES,

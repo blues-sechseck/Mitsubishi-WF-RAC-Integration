@@ -337,23 +337,6 @@ RESEARCH_SERVICE_DATA_CODES: Final = (
 )
 RESEARCH_CONTEXT: Final = "research_data"
 
-# The operation-data fields that belong to the outdoor unit rather than to the
-# indoor unit asked: every indoor unit on one outdoor unit reads them with the
-# same value (wf-rac-module-reference.md, 5.4).
-OUTDOOR_UNIT_FIELDS: Final = (
-    "CompressorFrequency",
-    "CompressorFrequencyRaw",
-    "OperatingCurrent",
-    "OperatingCurrentRaw",
-    "HotGasTemp",
-    "HotGasTempRaw",
-    "OutdoorCoilTemp",
-    "OutdoorCoilRaw",
-)
-OUTDOOR_UNIT_CODES: Final = frozenset(
-    SERVICE_DATA_CODE_BY_FIELD[field] for field in OUTDOOR_UNIT_FIELDS
-)
-
 
 @dataclass(frozen=True)
 class OutdoorUnitCode:
