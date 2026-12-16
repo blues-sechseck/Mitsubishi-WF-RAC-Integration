@@ -97,7 +97,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} ir novecojusi",
-      "description": "{entity_id} atkārto {climate_entity} ventilatora ātrumu un šūpošanās iestatījumus. Tā ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}. Tās vietā izmantojiet {climate_entity} ventilatora režīmu, šūpošanās režīmu un horizontālās šūpošanās režīmu (darbības climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), pēc tam dzēsiet šo vienību."
+      "description": "{entity_id} ir novecojusi un tiks noņemta ne agrāk kā {removal_version}; jaunas instalācijas to vairs neveido. To izmanto: {used_by}.\n\nJaunas vienības, kas to aizstātu, nav. {climate_entity} jau ir tas pats iestatījums kā atribūts {climate_attribute}, ar tām pašām vērtībām. Šajās automatizācijās un skriptos aizstājiet darbību select.select_option vienībai {entity_id} ar {climate_action} vienībai {climate_entity} un nododiet opciju kā {climate_attribute}. Trigeris vai nosacījums pēc {entity_id} stāvokļa kļūst par trigeri vai nosacījumu pēc {climate_entity} atribūta {climate_attribute}. Pēc tam dzēsiet šo vienību."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} ir novecojusi",

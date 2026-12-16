@@ -97,7 +97,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} is deprecated",
-      "description": "{entity_id} repeats the fan speed and swing settings of {climate_entity}. It is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}. Use the fan mode, swing mode and horizontal swing mode of {climate_entity} instead (actions climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), then delete this entity."
+      "description": "{entity_id} is deprecated and will be removed no earlier than {removal_version}, and new installations no longer create it. It is used by: {used_by}.\n\nThere is no new entity to replace it. {climate_entity} already has the same setting as its {climate_attribute} attribute, with the same values. In those automations and scripts, replace the action select.select_option on {entity_id} with {climate_action} on {climate_entity} and pass the option as {climate_attribute}. A trigger or condition on the state of {entity_id} becomes one on the {climate_attribute} attribute of {climate_entity}. Then delete this entity."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} is deprecated",

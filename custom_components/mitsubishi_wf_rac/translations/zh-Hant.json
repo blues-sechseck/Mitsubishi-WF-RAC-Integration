@@ -150,7 +150,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} 已棄用",
-      "description": "{entity_id} 重複了 {climate_entity} 的風速和擺風設定。它已棄用，最早在 {removal_version} 移除，新安裝不再建立它。使用者：{used_by}。請改用 {climate_entity} 的風扇模式、擺風模式和水平擺風模式（動作 climate.set_fan_mode、climate.set_swing_mode、climate.set_swing_horizontal_mode），然後刪除此實體。"
+      "description": "{entity_id} 已棄用，最早在 {removal_version} 移除，新安裝不再建立它。使用者：{used_by}。\n\n沒有新的實體來取代它。{climate_entity} 已經以屬性 {climate_attribute} 提供同樣的設定，取值相同。請在這些自動化和腳本中，把對 {entity_id} 的動作 select.select_option 換成對 {climate_entity} 的 {climate_action}，並把選項作為 {climate_attribute} 傳入。基於 {entity_id} 狀態的觸發器或條件，改為基於 {climate_entity} 的屬性 {climate_attribute}。然後刪除此實體。"
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} 已棄用",

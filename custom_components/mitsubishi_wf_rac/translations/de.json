@@ -150,7 +150,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} ist veraltet",
-      "description": "{entity_id} wiederholt Lüfterstufe und Lamellenstellung von {climate_entity}. Die Entität ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen sie nicht mehr an. Sie wird verwendet von: {used_by}. Verwende stattdessen Lüftermodus, Schwingmodus und horizontalen Schwingmodus von {climate_entity} (Aktionen climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode) und lösche dann diese Entität."
+      "description": "{entity_id} ist veraltet und wird frühestens in {removal_version} entfernt; neue Installationen legen die Entität nicht mehr an. Sie wird verwendet von: {used_by}.\n\nEine neue Entität als Ersatz gibt es nicht. {climate_entity} hat dieselbe Einstellung bereits als Attribut {climate_attribute}, mit denselben Werten. Ersetze in diesen Automationen und Skripten die Aktion select.select_option auf {entity_id} durch {climate_action} auf {climate_entity} und übergib die Option als {climate_attribute}. Ein Auslöser oder eine Bedingung auf den Zustand von {entity_id} wird zu einem auf das Attribut {climate_attribute} von {climate_entity}. Lösche danach diese Entität."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} ist veraltet",

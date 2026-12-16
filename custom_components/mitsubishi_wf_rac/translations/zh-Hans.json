@@ -150,7 +150,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} 已弃用",
-      "description": "{entity_id} 重复了 {climate_entity} 的风速和摆风设置。它已弃用，最早在 {removal_version} 移除，新安装不再创建它。使用者：{used_by}。请改用 {climate_entity} 的风扇模式、摆风模式和水平摆风模式（操作 climate.set_fan_mode、climate.set_swing_mode、climate.set_swing_horizontal_mode），然后删除此实体。"
+      "description": "{entity_id} 已弃用，最早在 {removal_version} 移除，新安装不再创建它。使用者：{used_by}。\n\n没有新的实体来替代它。{climate_entity} 已经以属性 {climate_attribute} 提供同样的设置，取值相同。请在这些自动化和脚本中，把对 {entity_id} 的操作 select.select_option 换成对 {climate_entity} 的 {climate_action}，并把选项作为 {climate_attribute} 传入。基于 {entity_id} 状态的触发器或条件，改为基于 {climate_entity} 的属性 {climate_attribute}。然后删除此实体。"
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} 已弃用",

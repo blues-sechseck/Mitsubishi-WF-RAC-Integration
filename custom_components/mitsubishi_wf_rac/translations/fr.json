@@ -97,7 +97,7 @@
     },
     "deprecated_select": {
       "title": "{entity_id} est obsolète",
-      "description": "{entity_id} reprend la vitesse du ventilateur et l'oscillation de {climate_entity}. Elle est obsolète et sera supprimée au plus tôt en {removal_version} ; les nouvelles installations ne la créent plus. Elle est utilisée par : {used_by}. Utilisez à la place le mode ventilateur, le mode d'oscillation et le mode d'oscillation horizontale de {climate_entity} (actions climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), puis supprimez cette entité."
+      "description": "{entity_id} est obsolète et sera supprimée au plus tôt en {removal_version} ; les nouvelles installations ne la créent plus. Elle est utilisée par : {used_by}.\n\nAucune nouvelle entité ne la remplace. {climate_entity} a déjà le même réglage dans son attribut {climate_attribute}, avec les mêmes valeurs. Dans ces automatisations et scripts, remplacez l'action select.select_option sur {entity_id} par {climate_action} sur {climate_entity} et passez l'option en tant que {climate_attribute}. Un déclencheur ou une condition sur l'état de {entity_id} devient un déclencheur ou une condition sur l'attribut {climate_attribute} de {climate_entity}. Supprimez ensuite cette entité."
     },
     "deprecated_home_leave_select": {
       "title": "{entity_id} est obsolète",

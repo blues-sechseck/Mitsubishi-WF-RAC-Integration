@@ -97,7 +97,7 @@
     },
     "deprecated_select": {
       "title": "Encja {entity_id} jest przestarzała",
-      "description": "{entity_id} powtarza prędkość wentylatora i ustawienia nawiewu z {climate_entity}. Jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}. Użyj zamiast niej trybu wentylatora, trybu nawiewu i poziomego trybu nawiewu z {climate_entity} (akcje climate.set_fan_mode, climate.set_swing_mode, climate.set_swing_horizontal_mode), a następnie usuń tę encję."
+      "description": "{entity_id} jest przestarzała i zostanie usunięta nie wcześniej niż w {removal_version}; nowe instalacje już jej nie tworzą. Używają jej: {used_by}.\n\nNie ma nowej encji, która by ją zastąpiła. {climate_entity} ma już to samo ustawienie jako atrybut {climate_attribute}, z tymi samymi wartościami. W tych automatyzacjach i skryptach zastąp akcję select.select_option na {entity_id} akcją {climate_action} na {climate_entity} i przekaż opcję jako {climate_attribute}. Wyzwalacz lub warunek na stanie {entity_id} staje się wyzwalaczem lub warunkiem na atrybucie {climate_attribute} encji {climate_entity}. Następnie usuń tę encję."
     },
     "deprecated_home_leave_select": {
       "title": "Encja {entity_id} jest przestarzała",
