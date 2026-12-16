@@ -393,7 +393,7 @@
         "name": "モデル番号"
       },
       "cool_hot_judge": {
-        "name": "Cool Hot Judge",
+        "name": "運転方向",
         "state": {
           "cooling": "冷房",
           "heating": "暖房"

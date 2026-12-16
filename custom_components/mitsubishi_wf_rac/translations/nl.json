@@ -393,7 +393,7 @@
         "name": "Modelnummer"
       },
       "cool_hot_judge": {
-        "name": "Koel-/verwarmingsstatus",
+        "name": "Bedrijfsrichting",
         "state": {
           "cooling": "Koelen",
           "heating": "Verwarmen"

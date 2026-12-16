@@ -393,7 +393,7 @@
         "name": "型號編號"
       },
       "cool_hot_judge": {
-        "name": "冷熱判斷",
+        "name": "運轉方向",
         "state": {
           "cooling": "製冷",
           "heating": "製熱"

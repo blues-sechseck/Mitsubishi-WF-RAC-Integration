@@ -276,7 +276,7 @@
         "name": "Modeļa numurs"
       },
       "cool_hot_judge": {
-        "name": "Dzesēšanas/apsildes noteikšana",
+        "name": "Darbības virziens",
         "state": {
           "cooling": "Dzesēšana",
           "heating": "Apsilde"

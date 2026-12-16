@@ -276,7 +276,7 @@
         "name": "Numer modelu"
       },
       "cool_hot_judge": {
-        "name": "Rozpoznanie chłodzenia/grzania",
+        "name": "Kierunek pracy",
         "state": {
           "cooling": "Chłodzenie",
           "heating": "Grzanie"

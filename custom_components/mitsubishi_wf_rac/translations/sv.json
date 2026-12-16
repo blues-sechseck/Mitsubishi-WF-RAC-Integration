@@ -276,7 +276,7 @@
         "name": "Modellnummer"
       },
       "cool_hot_judge": {
-        "name": "Kyl-/värmebedömning",
+        "name": "Driftriktning",
         "state": {
           "cooling": "Kyla",
           "heating": "Värme"

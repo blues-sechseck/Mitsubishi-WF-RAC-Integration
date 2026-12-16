@@ -435,7 +435,7 @@
         "name": "Modellnummer"
       },
       "cool_hot_judge": {
-        "name": "Kühl-/Heiz-Status",
+        "name": "Betriebsrichtung",
         "state": {
           "cooling": "Kühlen",
           "heating": "Heizen"

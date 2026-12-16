@@ -318,7 +318,7 @@
         "name": "Model number"
       },
       "cool_hot_judge": {
-        "name": "Cool hot judge",
+        "name": "Operating direction",
         "state": {
           "cooling": "Cooling",
           "heating": "Heating"

@@ -393,7 +393,7 @@
         "name": "Modelio Nr."
       },
       "cool_hot_judge": {
-        "name": "Cool Hot Judge",
+        "name": "Veikimo kryptis",
         "state": {
           "cooling": "Vėsinimas",
           "heating": "Šildymas"

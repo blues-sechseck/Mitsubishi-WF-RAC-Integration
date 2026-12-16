@@ -276,7 +276,7 @@
         "name": "Numero modello"
       },
       "cool_hot_judge": {
-        "name": "Valutazione freddo/caldo",
+        "name": "Direzione di funzionamento",
         "state": {
           "cooling": "Raffrescamento",
           "heating": "Riscaldamento"

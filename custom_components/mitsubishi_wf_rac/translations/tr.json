@@ -276,7 +276,7 @@
         "name": "Model numarası"
       },
       "cool_hot_judge": {
-        "name": "Soğutma/ısıtma tespiti",
+        "name": "Çalışma yönü",
         "state": {
           "cooling": "Soğutma",
           "heating": "Isıtma"

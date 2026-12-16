@@ -276,7 +276,7 @@
         "name": "Numéro de modèle"
       },
       "cool_hot_judge": {
-        "name": "Décision froid/chaud",
+        "name": "Sens de fonctionnement",
         "state": {
           "cooling": "Refroidissement",
           "heating": "Chauffage"
