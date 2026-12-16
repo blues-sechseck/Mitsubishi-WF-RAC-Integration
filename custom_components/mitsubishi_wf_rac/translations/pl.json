@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Dodaj klimatyzator",
+          "outdoor_unit": "Dodaj jednostkę zewnętrzną dla już skonfigurowanych jednostek wewnętrznych"
+        },
         "data": {
           "host": "Host",
           "port": "Port",
@@ -13,6 +17,42 @@
           "host": "Lokalny adres IP bezprzewodowego modułu klimatyzatora. Zmieniony adres zostanie przejęty, gdy moduł ponownie się ogłosi; nadaj modułowi stały adres w routerze albo popraw go tutaj, jeśli to nie nastąpi.",
           "port": "Port, na którym nasłuchuje lokalne API modułu. Pozostaw 51443, chyba że Twój moduł ogłasza inny.",
           "force_update": "Dodaje ten klimatyzator, nawet jeśli inny wpis używa już tego adresu IP. Przeznaczone do ponownego dodania urządzenia, którego stary wpis zniknął: moduł przyjmuje tylko jedno połączenie naraz, więc dwa wpisy odpytujące go generują błędy w dzienniku."
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "force_update": "Ignoruj zduplikowany adres IP"
+        },
+        "description": "Wprowadź poprawne dane, aby ręcznie dodać klimatyzator",
+        "title": "Dane połączenia klimatyzatora WF-RAC",
+        "data_description": {
+          "host": "Lokalny adres IP bezprzewodowego modułu klimatyzatora. Zmieniony adres zostanie przejęty, gdy moduł ponownie się ogłosi; nadaj modułowi stały adres w routerze albo popraw go tutaj, jeśli to nie nastąpi.",
+          "port": "Port, na którym nasłuchuje lokalne API modułu. Pozostaw 51443, chyba że Twój moduł ogłasza inny.",
+          "force_update": "Dodaje ten klimatyzator, nawet jeśli inny wpis używa już tego adresu IP. Przeznaczone do ponownego dodania urządzenia, którego stary wpis zniknął: moduł przyjmuje tylko jedno połączenie naraz, więc dwa wpisy odpytujące go generują błędy w dzienniku."
+        }
+      },
+      "outdoor_unit": {
+        "title": "Jednostka zewnętrzna",
+        "description": "Wartości jednostki zewnętrznej (częstotliwość sprężarki, prąd roboczy, temperatura gorącego gazu, wymiennik zewnętrzny, temperatura zewnętrzna) docierają przez jednostki wewnętrzne i są wymienione razem z nimi. W układzie multi-split każda jednostka wewnętrzna współdzieląca jednostkę zewnętrzną podaje je z tą samą wartością. Ta opcja tworzy jednostkę zewnętrzną jako osobne urządzenie, które odczytuje je jednorazowo, od tej jednostki wewnętrznej, która w danej chwili może je dostarczyć. Samo z niczym się nie łączy, a jednostki wewnętrzne pozostają bez zmian.",
+        "data": {
+          "name": "Nazwa",
+          "members": "Jednostki wewnętrzne"
+        },
+        "data_description": {
+          "name": "Jak nazywa się urządzenie jednostki zewnętrznej. Jego encje są nazwane według niej.",
+          "members": "Jednostki wewnętrzne podłączone do tej jednostki zewnętrznej: jedna w układzie single-split, wszystkie współdzielące ją w układzie multi-split. Jednostki, które należą już do innej jednostki zewnętrznej, nie są wyświetlane."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Jednostki wewnętrzne tej jednostki zewnętrznej",
+        "description": "Zmień, które jednostki wewnętrzne współdzielą tę jednostkę zewnętrzną.",
+        "data": {
+          "members": "Jednostki wewnętrzne"
+        },
+        "data_description": {
+          "members": "Jednostki wewnętrzne podłączone do tej jednostki zewnętrznej: jedna w układzie single-split, wszystkie współdzielące ją w układzie multi-split. Jednostki, które należą już do innej jednostki zewnętrznej, nie są wyświetlane."
         }
       },
       "discovery_confirm": {
@@ -43,13 +83,15 @@
       "cannot_connect": "Nie udało się połączyć z klimatyzatorem: {reason}",
       "invalid_host": "Nieprawidłowa nazwa hosta lub adres IP",
       "host_already_configured": "Adres IP klimatyzatora jest już skonfigurowany jako [{error_name}]",
-      "too_many_devices_registered": "Do tego klimatyzatora zarejestrowano zbyt wiele urządzeń. Usuń jedno urządzenie (w aplikacji) lub przywróć moduł do ustawień fabrycznych."
+      "too_many_devices_registered": "Do tego klimatyzatora zarejestrowano zbyt wiele urządzeń. Usuń jedno urządzenie (w aplikacji) lub przywróć moduł do ustawień fabrycznych.",
+      "too_few_members": "Wybierz co najmniej jedną jednostkę wewnętrzną."
     },
     "abort": {
       "existing_instance_updated": "Zaktualizowano istniejącą konfigurację.",
       "already_configured": "Usługa jest już skonfigurowana",
       "reconfigure_successful": "Ponowna konfiguracja zakończona powodzeniem",
-      "wrong_device": "To inny klimatyzator niż ten, dla którego utworzono ten wpis. Przywróć adres pierwotnego urządzenia albo dodaj drugie jako osobny wpis."
+      "wrong_device": "To inny klimatyzator niż ten, dla którego utworzono ten wpis. Przywróć adres pierwotnego urządzenia albo dodaj drugie jako osobny wpis.",
+      "not_enough_indoor_units": "Każda jednostka wewnętrzna należy już do jakiejś jednostki zewnętrznej. Najpierw dodaj jednostkę wewnętrzną."
     }
   },
   "issues": {
@@ -495,6 +537,9 @@
       },
       "defrost": {
         "name": "Odszranianie"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "Oczekiwanie na jednostkę zewnętrzną"
       }
     },
     "button": {

@@ -5,16 +5,22 @@
       "cannot_connect": "Kan niet verbinden met de Airco: {reason} ",
       "invalid_host": "Ongeldige hostnaam of IP-adres",
       "host_already_configured": "IP is al geconfigureerd voor [{error_name}]",
-      "too_many_devices_registered": "Er zijn te veel apparaten geregistreerd op deze airco. Verwijder een apparaat of reset de module."
+      "too_many_devices_registered": "Er zijn te veel apparaten geregistreerd op deze airco. Verwijder een apparaat of reset de module.",
+      "too_few_members": "Kies minstens één binnenunit."
     },
     "abort": {
       "existing_instance_updated": "Huidige configuratie is geüpdatet.",
       "already_configured": "Airco is al geconfigureerd",
       "reconfigure_successful": "Herconfiguratie geslaagd",
-      "wrong_device": "Op dit adres antwoordt een andere airco dan die waarvoor deze invoer is aangemaakt. Vul weer het adres van het oorspronkelijke apparaat in, of voeg het andere toe als eigen invoer."
+      "wrong_device": "Op dit adres antwoordt een andere airco dan die waarvoor deze invoer is aangemaakt. Vul weer het adres van het oorspronkelijke apparaat in, of voeg het andere toe als eigen invoer.",
+      "not_enough_indoor_units": "Elke binnenunit hoort al bij een buitenunit. Voeg eerst een binnenunit toe."
     },
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Een airco toevoegen",
+          "outdoor_unit": "Een buitenunit toevoegen voor al ingestelde binnenunits"
+        },
         "data": {
           "host": "Host (IP) adres",
           "port": "Poort",
@@ -27,6 +33,42 @@
         },
         "description": "Voer de juiste informatie toe om de airco handmatig toe te voegen ",
         "title": "WF-RAC AC verbinding info"
+      },
+      "airco": {
+        "data": {
+          "host": "Host (IP) adres",
+          "port": "Poort",
+          "force_update": "Dubbel IP-adres negeren"
+        },
+        "data_description": {
+          "host": "Het lokale IP-adres van de wifi-module in de airco. Een gewijzigd adres wordt overgenomen zodra de module zich opnieuw aankondigt; geef de module een vast adres in je router, of corrigeer het hier als dat uitblijft.",
+          "port": "De poort waarop de lokale API van de module luistert. Laat 51443 staan, tenzij je module een andere aankondigt.",
+          "force_update": "Voegt deze airco toe hoewel een andere invoer hetzelfde IP-adres al gebruikt. Bedoeld voor een unit waarvan de oude invoer is verdwenen: de module accepteert één verbinding tegelijk, twee invoeren die hem bevragen leveren fouten in het log op."
+        },
+        "description": "Voer de juiste informatie toe om de airco handmatig toe te voegen ",
+        "title": "WF-RAC AC verbinding info"
+      },
+      "outdoor_unit": {
+        "title": "Buitenunit",
+        "description": "De waarden van de buitenunit (compressorfrequentie, bedrijfsstroom, heetgastemperatuur, buitenwarmtewisselaar, buitentemperatuur) komen binnen via de binnenunits en staan daar tussen de andere gegevens. Bij een multisplit meldt elke binnenunit aan dezelfde buitenunit ze met dezelfde waarde. Hiermee krijgt de buitenunit een eigen apparaat dat ze één keer uitleest, bij de binnenunit die ze op dat moment kan leveren. Het maakt zelf geen verbinding en de binnenunits blijven zoals ze zijn.",
+        "data": {
+          "name": "Naam",
+          "members": "Binnenunits"
+        },
+        "data_description": {
+          "name": "Hoe het apparaat van de buitenunit heet. De entiteiten ervan worden daarnaar genoemd.",
+          "members": "De binnenunits die op deze buitenunit zijn aangesloten: één bij een singlesplit, alle units die hem delen bij een multisplit. Units die al bij een andere buitenunit horen, staan niet in de lijst."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Binnenunits van deze buitenunit",
+        "description": "Wijzig welke binnenunits deze buitenunit delen.",
+        "data": {
+          "members": "Binnenunits"
+        },
+        "data_description": {
+          "members": "De binnenunits die op deze buitenunit zijn aangesloten: één bij een singlesplit, alle units die hem delen bij een multisplit. Units die al bij een andere buitenunit horen, staan niet in de lijst."
+        }
       },
       "discovery_confirm": {
         "description": "De airco met id: {id}, IP: {host} en poort: {port} is ontdekt. Dit is normaal gesproken 51443 — corrigeer het hieronder als het afwijkt.",
@@ -490,6 +532,9 @@
       },
       "defrost": {
         "name": "Ontdooien"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "Wacht op buitenunit"
       }
     },
     "update": {

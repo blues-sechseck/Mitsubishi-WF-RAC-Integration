@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Aggiungi un climatizzatore",
+          "outdoor_unit": "Aggiungi un'unità esterna per unità interne già configurate"
+        },
         "data": {
           "host": "Host",
           "port": "Porta",
@@ -13,6 +17,42 @@
           "host": "L'indirizzo IP locale del modulo wireless del climatizzatore. Un indirizzo cambiato viene recepito quando il modulo si annuncia di nuovo; assegna al modulo un indirizzo fisso nel router, oppure correggilo qui se non è così.",
           "port": "La porta su cui è in ascolto l'API locale del modulo. Lascia 51443, a meno che il tuo modulo non ne annunci un'altra.",
           "force_update": "Aggiunge questo climatizzatore anche se un'altra voce usa già questo indirizzo IP. Pensato per riaggiungere un'unità la cui vecchia voce è sparita: il modulo accetta una sola connessione alla volta, quindi due voci che lo interrogano generano errori nel registro."
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Host",
+          "port": "Porta",
+          "force_update": "Ignora indirizzo IP duplicato"
+        },
+        "description": "Inserisci le informazioni corrette per aggiungere il climatizzatore manualmente.",
+        "title": "Informazioni di connessione del climatizzatore WF-RAC",
+        "data_description": {
+          "host": "L'indirizzo IP locale del modulo wireless del climatizzatore. Un indirizzo cambiato viene recepito quando il modulo si annuncia di nuovo; assegna al modulo un indirizzo fisso nel router, oppure correggilo qui se non è così.",
+          "port": "La porta su cui è in ascolto l'API locale del modulo. Lascia 51443, a meno che il tuo modulo non ne annunci un'altra.",
+          "force_update": "Aggiunge questo climatizzatore anche se un'altra voce usa già questo indirizzo IP. Pensato per riaggiungere un'unità la cui vecchia voce è sparita: il modulo accetta una sola connessione alla volta, quindi due voci che lo interrogano generano errori nel registro."
+        }
+      },
+      "outdoor_unit": {
+        "title": "Unità esterna",
+        "description": "I valori dell'unità esterna (frequenza del compressore, corrente di esercizio, temperatura del gas caldo, batteria esterna, temperatura esterna) arrivano tramite le unità interne e sono elencati insieme a esse. In un multi-split ogni unità interna collegata alla stessa unità esterna li riporta con lo stesso valore. Questa voce crea l'unità esterna come dispositivo a sé, che li legge una sola volta, dall'unità interna che al momento può fornirli. Non si collega a nulla da sola e le unità interne restano come sono.",
+        "data": {
+          "name": "Nome",
+          "members": "Unità interne"
+        },
+        "data_description": {
+          "name": "Come si chiama il dispositivo dell'unità esterna. Le sue entità prendono il nome da esso.",
+          "members": "Le unità interne collegate a questa unità esterna: una in un single-split, tutte quelle che la condividono in un multi-split. Le unità che appartengono già a un'altra unità esterna non vengono mostrate."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Unità interne di questa unità esterna",
+        "description": "Cambia quali unità interne condividono questa unità esterna.",
+        "data": {
+          "members": "Unità interne"
+        },
+        "data_description": {
+          "members": "Le unità interne collegate a questa unità esterna: una in un single-split, tutte quelle che la condividono in un multi-split. Le unità che appartengono già a un'altra unità esterna non vengono mostrate."
         }
       },
       "discovery_confirm": {
@@ -43,13 +83,15 @@
       "cannot_connect": "Impossibile connettersi al climatizzatore: {reason}",
       "invalid_host": "Nome host o indirizzo IP non valido",
       "host_already_configured": "L'IP del climatizzatore è già configurato come [{error_name}]",
-      "too_many_devices_registered": "Ci sono troppi dispositivi registrati su questo climatizzatore. Elimina un dispositivo (nell'app) oppure esegui il ripristino di fabbrica del modulo."
+      "too_many_devices_registered": "Ci sono troppi dispositivi registrati su questo climatizzatore. Elimina un dispositivo (nell'app) oppure esegui il ripristino di fabbrica del modulo.",
+      "too_few_members": "Seleziona almeno un'unità interna."
     },
     "abort": {
       "existing_instance_updated": "Configurazione esistente aggiornata.",
       "already_configured": "Il servizio è già configurato",
       "reconfigure_successful": "Riconfigurazione completata con successo",
-      "wrong_device": "Questo è un climatizzatore diverso da quello per cui è stata configurata questa voce. Punta di nuovo all'unità originale, oppure aggiungi l'altra come voce a sé."
+      "wrong_device": "Questo è un climatizzatore diverso da quello per cui è stata configurata questa voce. Punta di nuovo all'unità originale, oppure aggiungi l'altra come voce a sé.",
+      "not_enough_indoor_units": "Ogni unità interna appartiene già a un'unità esterna. Aggiungi prima un'unità interna."
     }
   },
   "issues": {
@@ -495,6 +537,9 @@
       },
       "defrost": {
         "name": "Sbrinamento"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "In attesa dell'unità esterna"
       }
     },
     "button": {

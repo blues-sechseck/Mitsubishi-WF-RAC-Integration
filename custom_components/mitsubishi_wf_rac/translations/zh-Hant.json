@@ -5,16 +5,22 @@
       "cannot_connect": "無法連接到空調：{reason}",
       "invalid_host": "主機名稱或 IP 位址無效",
       "host_already_configured": "空調 IP 已被配置為 [{error_name}]",
-      "too_many_devices_registered": "此空調已註冊了太多設備。請在應用中刪除一個設備或對模組進行出廠重置。"
+      "too_many_devices_registered": "此空調已註冊了太多設備。請在應用中刪除一個設備或對模組進行出廠重置。",
+      "too_few_members": "請至少選擇一台室內機。"
     },
     "abort": {
       "existing_instance_updated": "已更新現有配置。",
       "already_configured": "空調已配置",
       "reconfigure_successful": "重新配置成功",
-      "wrong_device": "此位址上回應的空調與建立此項目時的裝置不同。請改回原裝置的位址，或將另一台裝置新增為獨立項目。"
+      "wrong_device": "此位址上回應的空調與建立此項目時的裝置不同。請改回原裝置的位址，或將另一台裝置新增為獨立項目。",
+      "not_enough_indoor_units": "每台室內機都已屬於某台室外機。請先新增一台室內機。"
     },
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "新增空調",
+          "outdoor_unit": "為已設定的室內機新增室外機"
+        },
         "data": {
           "host": "主機（IP）地址",
           "port": "埠號",
@@ -27,6 +33,42 @@
         },
         "description": "請填寫正確的信息以手動新增空調",
         "title": "WF-RAC 空調連接資訊"
+      },
+      "airco": {
+        "data": {
+          "host": "主機（IP）地址",
+          "port": "埠號",
+          "force_update": "忽略重複的 IP 位址"
+        },
+        "data_description": {
+          "host": "空調無線模組的本機 IP 位址。位址變更後，模組再次通告自身時即會採用；請在路由器中為該模組指派固定位址，若未生效則在此更正。",
+          "port": "模組本機介面監聽的埠號。除非模組通告了其他埠號，否則保持 51443。",
+          "force_update": "即使已有另一個項目使用相同的 IP 位址，仍然新增此空調。適用於舊項目遺失後重新新增裝置：模組一次只接受一個連線，兩個項目同時輪詢會在日誌中產生錯誤。"
+        },
+        "description": "請填寫正確的信息以手動新增空調",
+        "title": "WF-RAC 空調連接資訊"
+      },
+      "outdoor_unit": {
+        "title": "室外機",
+        "description": "室外機的數值（壓縮機頻率、運轉電流、排氣溫度、室外熱交換器、室外溫度）經由室內機傳來，並與室內機一同列出。在多聯機中，共用同一台室外機的每台室內機都會回報相同的數值。此處會把室外機新增為獨立裝置，只讀取一次，資料來自目前能提供這些數值的室內機。它本身不連接任何東西，室內機維持原樣。",
+        "data": {
+          "name": "名稱",
+          "members": "室內機"
+        },
+        "data_description": {
+          "name": "室外機裝置的名稱。其實體依此命名。",
+          "members": "連接到這台室外機的室內機：一對一時選一台，多聯機時選所有共用它的室內機。已屬於其他室外機的室內機不會列出。"
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "這台室外機的室內機",
+        "description": "變更共用這台室外機的室內機。",
+        "data": {
+          "members": "室內機"
+        },
+        "data_description": {
+          "members": "連接到這台室外機的室內機：一對一時選一台，多聯機時選所有共用它的室內機。已屬於其他室外機的室內機不會列出。"
+        }
       },
       "discovery_confirm": {
         "description": "發現了空調，ID: {id}，IP: {host}，埠號: {port}。通常應為 51443——如不同請在下方更正。",
@@ -490,6 +532,9 @@
       },
       "defrost": {
         "name": "除霜"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "等待室外機"
       }
     },
     "update": {

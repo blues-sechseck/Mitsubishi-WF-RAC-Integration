@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "airco": "Pievienot gaisa kondicionieri",
+          "outdoor_unit": "Pievienot āra bloku jau iestatītiem iekštelpu blokiem"
+        },
         "data": {
           "host": "Resursdators",
           "port": "Ports",
@@ -13,6 +17,42 @@
           "host": "Gaisa kondicioniera bezvadu moduļa lokālā IP adrese. Mainīta adrese tiek atpazīta, kad modulis atkal paziņo par sevi; iestatiet modulim fiksētu adresi maršrutētājā vai labojiet to šeit, ja tā nenotiek.",
           "port": "Ports, kuru klausās moduļa lokālais API. Atstājiet 51443, ja jūsu modulis nepaziņo citu.",
           "force_update": "Pievienot šo gaisa kondicionieri, pat ja cits ieraksts jau izmanto šo IP adresi. Paredzēts ierīces pievienošanai no jauna, ja tās vecais ieraksts ir pazudis: modulis pieņem tikai vienu savienojumu vienlaikus, tāpēc divi ieraksti, kas to aptaujā, žurnālā radīs kļūdas."
+        }
+      },
+      "airco": {
+        "data": {
+          "host": "Resursdators",
+          "port": "Ports",
+          "force_update": "Ignorēt dublētu IP adresi"
+        },
+        "description": "Lūdzu, ievadiet pareizo informāciju, lai pievienotu gaisa kondicionieri manuāli",
+        "title": "WF-RAC AC savienojuma informācija",
+        "data_description": {
+          "host": "Gaisa kondicioniera bezvadu moduļa lokālā IP adrese. Mainīta adrese tiek atpazīta, kad modulis atkal paziņo par sevi; iestatiet modulim fiksētu adresi maršrutētājā vai labojiet to šeit, ja tā nenotiek.",
+          "port": "Ports, kuru klausās moduļa lokālais API. Atstājiet 51443, ja jūsu modulis nepaziņo citu.",
+          "force_update": "Pievienot šo gaisa kondicionieri, pat ja cits ieraksts jau izmanto šo IP adresi. Paredzēts ierīces pievienošanai no jauna, ja tās vecais ieraksts ir pazudis: modulis pieņem tikai vienu savienojumu vienlaikus, tāpēc divi ieraksti, kas to aptaujā, žurnālā radīs kļūdas."
+        }
+      },
+      "outdoor_unit": {
+        "title": "Āra bloks",
+        "description": "Āra bloka rādījumi (kompresora frekvence, darba strāva, karstās gāzes temperatūra, āra siltummainis, āra temperatūra) nonāk caur iekštelpu blokiem un tiek rādīti kopā ar tiem. Multi-split sistēmā katrs iekštelpu bloks, kas izmanto to pašu āra bloku, tos ziņo ar vienādu vērtību. Šis pievieno āra bloku kā atsevišķu ierīci, kas tos nolasa vienu reizi — no tā iekštelpu bloka, kas tos šobrīd var sniegt. Pats tas nekam nepieslēdzas, un iekštelpu bloki paliek nemainīti.",
+        "data": {
+          "name": "Nosaukums",
+          "members": "Iekštelpu bloki"
+        },
+        "data_description": {
+          "name": "Kā sauc āra bloka ierīci. Pēc tā tiek nosauktas tās entītijas.",
+          "members": "Iekštelpu bloki, kas pieslēgti šim āra blokam: viens single-split sistēmā, visi, kas to izmanto, multi-split sistēmā. Bloki, kas jau pieder citam āra blokam, netiek rādīti."
+        }
+      },
+      "reconfigure_outdoor_unit": {
+        "title": "Šī āra bloka iekštelpu bloki",
+        "description": "Mainiet, kuri iekštelpu bloki izmanto šo āra bloku.",
+        "data": {
+          "members": "Iekštelpu bloki"
+        },
+        "data_description": {
+          "members": "Iekštelpu bloki, kas pieslēgti šim āra blokam: viens single-split sistēmā, visi, kas to izmanto, multi-split sistēmā. Bloki, kas jau pieder citam āra blokam, netiek rādīti."
         }
       },
       "discovery_confirm": {
@@ -43,13 +83,15 @@
       "cannot_connect": "Neizdevās izveidot savienojumu ar gaisa kondicionieri: {reason}",
       "invalid_host": "Nederīgs resursdatora nosaukums vai IP adrese",
       "host_already_configured": "Gaisa kondicioniera IP jau ir konfigurēta kā [{error_name}]",
-      "too_many_devices_registered": "Šim gaisa kondicionierim ir reģistrēts pārāk daudz ierīču. Lūdzu, dzēsiet kādu ierīci (lietotnē) vai atiestatiet moduli uz rūpnīcas iestatījumiem."
+      "too_many_devices_registered": "Šim gaisa kondicionierim ir reģistrēts pārāk daudz ierīču. Lūdzu, dzēsiet kādu ierīci (lietotnē) vai atiestatiet moduli uz rūpnīcas iestatījumiem.",
+      "too_few_members": "Izvēlieties vismaz vienu iekštelpu bloku."
     },
     "abort": {
       "existing_instance_updated": "Esošā konfigurācija atjaunināta.",
       "already_configured": "Pakalpojums jau ir konfigurēts",
       "reconfigure_successful": "Pārkonfigurēšana bija veiksmīga",
-      "wrong_device": "Šis ir cits gaisa kondicionieris, nevis tas, kuram šis ieraksts tika izveidots. Norādiet atpakaļ uz sākotnējo ierīci vai pievienojiet otru kā atsevišķu ierakstu."
+      "wrong_device": "Šis ir cits gaisa kondicionieris, nevis tas, kuram šis ieraksts tika izveidots. Norādiet atpakaļ uz sākotnējo ierīci vai pievienojiet otru kā atsevišķu ierakstu.",
+      "not_enough_indoor_units": "Katrs iekštelpu bloks jau pieder kādam āra blokam. Vispirms pievienojiet iekštelpu bloku."
     }
   },
   "issues": {
@@ -495,6 +537,9 @@
       },
       "defrost": {
         "name": "Atsaldēšana"
+      },
+      "waiting_for_outdoor_unit": {
+        "name": "Gaida āra bloku"
       }
     },
     "button": {
