@@ -9,6 +9,7 @@ which of them belong together, without asking the units anything extra.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
@@ -134,12 +135,24 @@ class OutdoorGroupTracker:
         """Start without any readings."""
         self._latest: dict[str, tuple[Fingerprint, datetime]] = {}
         self._pairs: dict[frozenset[str], PairStats] = {}
+        self._listeners: list[Callable[[], None]] = []
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call listener whenever a pair's verdict changes; returns the remover."""
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
 
     def note(self, unit_id: str, fingerprint: Fingerprint | None, at: datetime) -> None:
         """Record a unit's readings and compare them with the other units'."""
         if fingerprint is None or None in fingerprint[:4]:
             return
         self._latest[unit_id] = (fingerprint, at)
+        changed = False
         for other_id, (other, other_at) in self._latest.items():
             if other_id == unit_id or abs(at - other_at) > MATCH_WINDOW:
                 continue
@@ -168,12 +181,20 @@ class OutdoorGroupTracker:
                     stats.matches,
                     stats.mismatches,
                 )
+                changed = True
+        if changed:
+            for listener in list(self._listeners):
+                listener()
 
     def remove(self, unit_id: str) -> None:
         """Forget everything about a unit that is no longer loaded."""
         self._latest.pop(unit_id, None)
         for key in [key for key in self._pairs if unit_id in key]:
             del self._pairs[key]
+
+    def pairs(self, verdict: str) -> list[frozenset[str]]:
+        """Return the pairs of units that currently have the given verdict."""
+        return [key for key, stats in self._pairs.items() if stats.verdict == verdict]
 
     def summary(self, unit_id: str) -> dict[str, PairStats]:
         """Return the comparison results of one unit, by the other unit."""

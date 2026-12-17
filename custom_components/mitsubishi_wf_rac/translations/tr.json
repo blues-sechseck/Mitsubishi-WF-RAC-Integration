@@ -76,6 +76,20 @@
           "host": "Klimanın kablosuz modülünün yerel IP adresi. Adres değişirse, modül kendini yeniden duyurduğunda yeni adres alınır; modüle yönlendiricinizde sabit bir adres verin ya da bu gerçekleşmezse adresi buradan düzeltin.",
           "port": "Modülün yerel API'sinin dinlediği bağlantı noktası. Modülünüz farklı bir değer duyurmuyorsa 51443 olarak bırakın."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Dış ünite bulundu",
+        "description": "Bu iç üniteler aynı dış ünite değerlerini bildiriyor, bu yüzden büyük olasılıkla aynı dış üniteyi paylaşıyor: {members}. Bu, dış üniteyi bu değerleri bir kez gösteren ayrı bir cihaz olarak ekler. Aşağıdan bir ad verin; iç üniteler sonradan değiştirilebilir.",
+        "data": {
+          "name": "Ad"
+        },
+        "data_description": {
+          "name": "Dış ünite cihazının adı. Varlıkları bu ada göre adlandırılır."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Dış üniteye ekle",
+        "description": "{members}, {outdoor_unit} iç üniteleriyle aynı dış ünite değerlerini bildiriyor, bu yüzden büyük olasılıkla aynı dış üniteyi paylaşıyor. Ona eklensin mi?"
       }
     },
     "error": {
@@ -91,7 +105,8 @@
       "already_configured": "Hizmet zaten yapılandırılmış",
       "reconfigure_successful": "Yeniden yapılandırma başarılı",
       "wrong_device": "Bu, bu kaydın kurulduğu klimadan farklı bir klima. Adresi yeniden asıl cihaza çevirin ya da diğerini ayrı bir kayıt olarak ekleyin.",
-      "not_enough_indoor_units": "Her iç ünite zaten bir dış üniteye bağlı. Önce bir iç ünite ekleyin."
+      "not_enough_indoor_units": "Her iç ünite zaten bir dış üniteye bağlı. Önce bir iç ünite ekleyin.",
+      "outdoor_offer_outdated": "Bu öneri güncel değil: iç üniteler değişti ya da zaten bir dış üniteye bağlı."
     }
   },
   "issues": {

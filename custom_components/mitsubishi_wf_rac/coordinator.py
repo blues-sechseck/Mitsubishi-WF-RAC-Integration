@@ -577,7 +577,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             self.home_leave.carry_forward(new_airco)
             self.service_data.carry_forward(new_airco)
             self.research_data.note_answer(new_airco)
-            self.defrost_trace.record(new_airco, response["airconStat"], "poll")
+            self._record_trace(new_airco, response["airconStat"], "poll")
             self._airco = new_airco
             self._decide_reduced_status_block()
             # Not part of the airconStat blob, present alongside it in the same
@@ -643,7 +643,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             # cycle exactly as an unprompted poll once did.
             self.home_leave.carry_forward(fresh)
             self.service_data.carry_forward(fresh)
-            self.defrost_trace.record(fresh, response["airconStat"], "poll")
+            self._record_trace(fresh, response["airconStat"], "poll")
             self._airco = fresh
             expires = response["expires"]
         except (WfRacError, KeyError, TypeError, ValueError):
@@ -831,9 +831,13 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
             return False
         self.home_leave.carry_forward(new_airco)
         self.service_data.carry_forward(new_airco)
-        self.defrost_trace.record(new_airco, raw_frame, "poll")
+        self._record_trace(new_airco, raw_frame, "poll")
         self._airco = new_airco
         return True
+
+    def _record_trace(self, airco: Aircon, raw_frame: str, source: str) -> None:
+        """Sample a frame for the defrost trace."""
+        self.defrost_trace.record(airco, raw_frame, source, self.outdoor_unit)
 
     def reduced_status_error(self) -> HomeAssistantError:
         """The refusal for an operation-data request on a reduced unit."""
@@ -1114,7 +1118,7 @@ class Device(DataUpdateCoordinator[Aircon]):  # pylint: disable=too-many-instanc
                 self._note_write_answer(is_status_request=is_status_request)
                 self.home_leave.carry_forward(new_airco)
                 self.service_data.carry_forward(new_airco)
-                self.defrost_trace.record(
+                self._record_trace(
                     new_airco,
                     response,
                     "service_data" if is_status_request else "command",

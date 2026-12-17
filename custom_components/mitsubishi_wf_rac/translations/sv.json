@@ -76,6 +76,20 @@
           "host": "Den lokala IP-adressen till luftkonditioneringens trådlösa modul. En ändrad adress upptäcks när modulen annonserar sig igen. Ge modulen en fast adress i routern, eller rätta den här om det inte fungerar.",
           "port": "Porten som modulens lokala API lyssnar på. Låt den vara 51443 om inte din modul annonserar en annan."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Utomhusenhet hittad",
+        "description": "De här inomhusenheterna rapporterar samma värden från utomhusenheten, så de delar mycket troligt en utomhusenhet: {members}. Det lägger till utomhusenheten som en egen enhet som visar värdena en gång. Ge den ett namn nedan; inomhusenheterna kan ändras senare.",
+        "data": {
+          "name": "Namn"
+        },
+        "data_description": {
+          "name": "Vad utomhusenhetens enhet heter. Dess entiteter får namn efter den."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Lägg till i utomhusenhet",
+        "description": "{members} rapporterar samma utomhusvärden som inomhusenheterna i {outdoor_unit}, så de delar mycket troligt den utomhusenheten. Lägga till dem?"
       }
     },
     "error": {
@@ -91,7 +105,8 @@
       "already_configured": "Tjänsten är redan konfigurerad",
       "reconfigure_successful": "Omkonfigureringen lyckades",
       "wrong_device": "Det här är en annan luftkonditionering än den som posten skapades för. Peka tillbaka till den ursprungliga enheten, eller lägg till den andra som en egen post.",
-      "not_enough_indoor_units": "Alla inomhusenheter hör redan till en utomhusenhet. Lägg först till en inomhusenhet."
+      "not_enough_indoor_units": "Alla inomhusenheter hör redan till en utomhusenhet. Lägg först till en inomhusenhet.",
+      "outdoor_offer_outdated": "Förslaget är inaktuellt: inomhusenheterna har ändrats eller hör redan till en utomhusenhet."
     }
   },
   "issues": {

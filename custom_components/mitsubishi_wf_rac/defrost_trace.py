@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from collections import Counter, deque
 from datetime import datetime
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from pywfrac import (
     Aircon,
@@ -40,6 +40,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from .outdoor import OutdoorUnit
 
 STORE_VERSION: Final = 1
 SAVE_DELAY: Final = 60
@@ -66,6 +69,9 @@ _DECODED_FIELDS: Final = (
     "OperationStatusRaw",
     "StatusDb5Raw",
 )
+
+# The decoded fields that come from the outdoor unit's own operation data.
+_OUTDOOR_FIELDS: Final = ("CompressorFrequency", "OperatingCurrent", "OutdoorCoilRaw")
 
 
 def create_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -119,8 +125,18 @@ class DefrostTrace:
         if self._store is not None:
             self._store.async_delay_save(self._to_store, SAVE_DELAY)
 
-    def record(self, airco: Aircon, raw_frame: str, source: str) -> None:
-        """Take a sample from one parsed frame, with its carried-forward values."""
+    def record(
+        self,
+        airco: Aircon,
+        raw_frame: str,
+        source: str,
+        outdoor_unit: OutdoorUnit | None = None,
+    ) -> None:
+        """Take a sample from one parsed frame, with its carried-forward values.
+
+        A unit that belongs to an outdoor unit no longer asks for the outdoor
+        readings itself, so those come from the outdoor unit's source.
+        """
         detected = defrost_detected(airco)
         bit = defrost_status_bit(airco)
         coil = defrost_from_indoor_coil(airco)
@@ -129,6 +145,11 @@ class DefrostTrace:
             "source": source,
             "airconStat": raw_frame,
             **{name: getattr(airco, name, None) for name in _DECODED_FIELDS},
+            **(
+                {name: outdoor_unit.value(name) for name in _OUTDOOR_FIELDS}
+                if outdoor_unit is not None
+                else {}
+            ),
             "defrost_detected": detected,
             "defrost_status_bit": bit,
             "defrost_from_indoor_coil": coil,

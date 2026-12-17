@@ -33,6 +33,30 @@ def _feed(trace: DefrostTrace, coils, source="poll") -> None:
         trace.record(_airco(coil, status=None), f"frame-{coil}", source)
 
 
+class _Outdoor:
+    """Stands in for an outdoor unit's source readings."""
+
+    def value(self, field):
+        return {"CompressorFrequency": 51.0, "OperatingCurrent": 6.5}.get(field)
+
+
+def test_a_member_takes_the_outdoor_readings_from_its_outdoor_unit():
+    trace = DefrostTrace()
+    airco = _airco(150, CompressorFrequency=0.0, OutdoorTemp=3.0, OutdoorCoilRaw=60)
+
+    trace.record(airco, "own", "poll", _Outdoor())
+    trace.record(airco, "plain", "poll")
+
+    first, second = trace._pre  # pylint: disable=protected-access
+    assert first["CompressorFrequency"] == 51.0
+    assert first["OperatingCurrent"] == 6.5
+    # Not read through the outdoor unit: unknown there, not the unit's own.
+    assert first["OutdoorCoilRaw"] is None
+    assert first["OutdoorTemp"] == 3.0
+    assert second["CompressorFrequency"] == 0.0
+    assert second["OutdoorCoilRaw"] == 60
+
+
 def test_sample_carries_the_raw_frame_and_the_decoded_fields():
     trace = DefrostTrace()
     airco = _airco(

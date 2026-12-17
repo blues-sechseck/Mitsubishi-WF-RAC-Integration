@@ -71,3 +71,18 @@ def test_few_matches_stay_unknown_and_remove_forgets_unit():
     assert tracker.summary("a")["b"].verdict == "unknown"
     tracker.remove("b")
     assert tracker.summary("a") == {}
+
+
+def test_listeners_hear_of_a_changed_verdict_only():
+    tracker = OutdoorGroupTracker()
+    heard: list[int] = []
+    remove = tracker.add_listener(lambda: heard.append(1))
+    for step in range(15):
+        fp = _fp(4000 + step // 3)
+        _round(tracker, step, fp, fp)
+    # unknown -> same, once; the rounds after it change nothing.
+    assert len(heard) == 1
+    assert tracker.pairs("same") == [frozenset(("a", "b"))]
+    remove()
+    _round(tracker, 20, _fp(1), _fp(2))
+    assert len(heard) == 1

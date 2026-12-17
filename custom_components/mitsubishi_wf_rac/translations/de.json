@@ -13,7 +13,8 @@
       "already_configured": "Klima ist bereits konfiguriert",
       "reconfigure_successful": "Neukonfiguration erfolgreich",
       "wrong_device": "Hinter dieser Adresse antwortet ein anderes Klimagerät als das, für das dieser Eintrag angelegt wurde. Trage wieder die Adresse des ursprünglichen Geräts ein, oder lege für das andere einen eigenen Eintrag an.",
-      "not_enough_indoor_units": "Jedes Innengerät gehört bereits zu einem Außengerät. Zuerst ein Innengerät hinzufügen."
+      "not_enough_indoor_units": "Jedes Innengerät gehört bereits zu einem Außengerät. Zuerst ein Innengerät hinzufügen.",
+      "outdoor_offer_outdated": "Dieses Angebot ist veraltet: Die Innengeräte haben sich geändert oder gehören schon zu einem Außengerät."
     },
     "step": {
       "user": {
@@ -91,6 +92,20 @@
         "data_description": {
           "members": "Die Innengeräte, die an diesem Außengerät hängen: eines bei einer Single-Split-Anlage, bei Multi-Split alle, die es sich teilen. Geräte, die schon zu einem anderen Außengerät gehören, stehen nicht in der Liste."
         }
+      },
+      "discovery_outdoor_unit": {
+        "title": "Außengerät gefunden",
+        "description": "Diese Innengeräte melden dieselben Außengerät-Werte, hängen also sehr wahrscheinlich an einem gemeinsamen Außengerät: {members}. Das legt das Außengerät als eigenes Gerät an, das diese Werte einmal führt. Unten kann es benannt werden; die Innengeräte lassen sich später ändern.",
+        "data": {
+          "name": "Name"
+        },
+        "data_description": {
+          "name": "So heißt das Gerät des Außengeräts. Seine Entitäten werden danach benannt."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Zu Außengerät hinzufügen",
+        "description": "{members} melden dieselben Außengerät-Werte wie die Innengeräte von {outdoor_unit}, hängen also sehr wahrscheinlich daran. Dazu hinzufügen?"
       }
     }
   },

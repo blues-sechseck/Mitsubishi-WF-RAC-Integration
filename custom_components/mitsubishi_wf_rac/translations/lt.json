@@ -13,7 +13,8 @@
       "already_configured": "Kondicionierius jau nustatytas",
       "reconfigure_successful": "Perkonfigūravimas sėkmingas",
       "wrong_device": "Šiuo adresu atsiliepia kitas oro kondicionierius nei tas, kuriam buvo sukurtas šis įrašas. Įveskite pradinio įrenginio adresą arba pridėkite kitą įrenginį kaip atskirą įrašą.",
-      "not_enough_indoor_units": "Kiekvienas vidinis blokas jau priklauso kokiam nors išoriniam blokui. Pirmiausia pridėkite vidinį bloką."
+      "not_enough_indoor_units": "Kiekvienas vidinis blokas jau priklauso kokiam nors išoriniam blokui. Pirmiausia pridėkite vidinį bloką.",
+      "outdoor_offer_outdated": "Šis pasiūlymas pasenęs: vidiniai blokai pasikeitė arba jau priklauso išoriniam blokui."
     },
     "step": {
       "user": {
@@ -91,6 +92,20 @@
         },
         "description": "Atnaujinkite šio kondicionieriaus prisijungimo duomenis.",
         "title": "Iš naujo konfigūruoti WF-RAC AC ryšį"
+      },
+      "discovery_outdoor_unit": {
+        "title": "Rastas išorinis blokas",
+        "description": "Šie vidiniai blokai praneša tas pačias išorinio bloko reikšmes, todėl greičiausiai naudoja tą patį išorinį bloką: {members}. Taip išorinis blokas pridedamas kaip atskiras įrenginys, kuriame šios reikšmės rodomos vieną kartą. Toliau suteikite jam pavadinimą; vidinius blokus galėsite pakeisti vėliau.",
+        "data": {
+          "name": "Pavadinimas"
+        },
+        "data_description": {
+          "name": "Kaip vadinasi išorinio bloko įrenginys. Pagal tai pavadinami jo objektai."
+        }
+      },
+      "discovery_outdoor_join": {
+        "title": "Pridėti prie išorinio bloko",
+        "description": "{members} praneša tas pačias išorinio bloko reikšmes kaip ir {outdoor_unit} vidiniai blokai, todėl greičiausiai naudoja tą patį išorinį bloką. Pridėti juos prie jo?"
       }
     }
   },

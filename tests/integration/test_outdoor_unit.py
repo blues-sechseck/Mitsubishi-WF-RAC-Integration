@@ -7,6 +7,7 @@ real setup, so its entities are the ones a user gets.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -36,6 +37,7 @@ from custom_components.mitsubishi_wf_rac.outdoor import (
     outdoor_unit_identifier,
     waiting_for_outdoor_unit,
 )
+from custom_components.mitsubishi_wf_rac.outdoor_group import Fingerprint, get_tracker
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -583,6 +585,104 @@ async def test_diagnostics_name_the_source(hass: HomeAssistant, member: MemberFa
     assert members["Bathroom"]["source"] is True
     assert members["Bedroom"]["source"] is False
     assert FREQUENCY in diagnostics["outdoor_unit"]["codes_subscribed"]
+    assert diagnostics["outdoor_unit"]["source"] == "Bathroom"
+    assert "CompressorFrequency" in diagnostics["outdoor_unit"]["readings"]
+    assert "last_direction" in diagnostics["outdoor_unit"]
+
+
+async def test_diagnostics_do_not_present_stale_verdicts_of_assigned_units(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Members stop asking for the readings a verdict is made of."""
+    first_entry, _ = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    third_entry, _ = await member("Kitchen", "on_heat")
+    fingerprint = Fingerprint(4293, 10, 14, 26, 6.5)
+    tracker = get_tracker(hass)
+    for index, entry in enumerate((first_entry, second_entry, third_entry)):
+        tracker.note(entry.entry_id, fingerprint, datetime(2026, 1, 1, 12, 0, index))
+
+    before = await async_get_config_entry_diagnostics(hass, third_entry)
+    assert before["outdoor_group"]["assigned"] is None
+    assert all("verdict" in unit for unit in before["outdoor_group"]["units"])
+
+    await _outdoor(hass, first_entry, second_entry)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, first_entry)
+    group = diagnostics["outdoor_group"]
+    assert group["assigned"] == "Outdoor unit"
+    units = {unit["title"]: unit for unit in group["units"]}
+    assert units["Bathroom"] == {"title": "Bathroom", "assigned": "Outdoor unit"}
+    assert units["Kitchen"] == {"title": "Kitchen", "assigned": None}
+
+    unassigned = await async_get_config_entry_diagnostics(hass, third_entry)
+    units = {unit["title"]: unit for unit in unassigned["outdoor_group"]["units"]}
+    assert units["Bedroom"] == {"title": "Bedroom", "assigned": "Outdoor unit"}
+
+
+async def test_outdoor_unit_diagnostics_carry_every_member(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, _ = await member("Bedroom", "off")
+    second_entry, _ = await member("Bathroom", "on_heat")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+    first_entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, outdoor)
+
+    assert set(diagnostics["members"]) == {first_entry.entry_id, second_entry.entry_id}
+    own = await async_get_config_entry_diagnostics(hass, second_entry)
+    assert diagnostics["members"][second_entry.entry_id] == own
+    assert diagnostics["members"][first_entry.entry_id] == {
+        "title": "Bedroom",
+        "state": "not_loaded",
+    }
+    assert own["outdoor_unit"] == {
+        "title": "Outdoor unit",
+        "entry_id": outdoor.entry_id,
+        "siblings": ["Bedroom"],
+    }
+    assert diagnostics["outdoor_unit"]["members_configured"] == 2
+    first_entry.mock_state(hass, ConfigEntryState.LOADED)
+
+
+async def test_member_diagnostics_are_redacted_inside_the_outdoor_unit(
+    hass: HomeAssistant, member: MemberFactory
+):
+    entry, _ = await member("Bedroom", "on_heat")
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "operator_id": "secret-operator"}
+    )
+    outdoor = await _outdoor(hass, entry)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, outdoor)
+
+    assert "secret-operator" not in str(diagnostics)
+
+
+async def test_unassigned_unit_diagnostics_have_no_outdoor_unit(
+    hass: HomeAssistant, member: MemberFactory
+):
+    entry, _ = await member("Bedroom", "on_heat")
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["outdoor_unit"] is None
+
+
+async def test_a_member_traces_the_outdoor_readings_of_the_source(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Members do not ask for these themselves; the research data stays."""
+    off_entry, off = await member("Bedroom", "off")
+    on_entry, on = await member("Bathroom", "on_heat")
+    await _outdoor(hass, off_entry, on_entry)
+    _report(on, CompressorFrequency=32.7)
+
+    off._record_trace(off.airco, "frame", "poll")
+
+    sample = off.defrost_trace._pre[-1]  # pylint: disable=protected-access
+    assert sample["CompressorFrequency"] == 32.7
 
 
 # -- config flow ---------------------------------------------------------

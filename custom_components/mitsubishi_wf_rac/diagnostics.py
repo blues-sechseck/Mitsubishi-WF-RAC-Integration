@@ -4,10 +4,12 @@ from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from . import MitsubishiWfRacConfigEntry
-from .outdoor import OutdoorUnit, is_outdoor_unit_entry
+from .const import CONF_MEMBERS
+from .outdoor import OutdoorUnit, is_outdoor_unit_entry, owner_entry
 from .outdoor_group import get_tracker
 from .sensor import is_prerelease_build
 
@@ -22,10 +24,84 @@ async def async_get_config_entry_diagnostics(
     """Return diagnostics for a config entry."""
     if is_outdoor_unit_entry(entry):
         unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
-        return {
-            "config_entry": {"version": entry.version},
-            "outdoor_unit": unit.as_dict(),
+        # The whole system in one download: every member exactly as its own
+        # entry would report it, so one report covers a multi-split.
+        members: dict[str, Any] = {}
+        for member_id in unit.members:
+            member = hass.config_entries.async_get_entry(member_id)
+            if member is None:
+                members[member_id] = {"state": "removed"}
+            elif getattr(member, "runtime_data", None) is None or (
+                member.state is not ConfigEntryState.LOADED
+            ):
+                members[member_id] = {
+                    "title": member.title,
+                    "state": member.state.value,
+                }
+            else:
+                members[member_id] = await _indoor_unit_diagnostics(hass, member)
+        return async_redact_data(
+            {
+                "config_entry": {"version": entry.version},
+                "outdoor_unit": unit.as_dict(),
+                "members": members,
+            },
+            TO_REDACT,
+        )
+    return async_redact_data(await _indoor_unit_diagnostics(hass, entry), TO_REDACT)
+
+
+def _outdoor_unit_block(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any] | None:
+    """The outdoor unit an indoor unit is configured under, and its siblings."""
+    owner = owner_entry(hass, entry.entry_id)
+    if owner is None:
+        return None
+    siblings = (
+        sibling.title
+        for sibling_id in owner.data.get(CONF_MEMBERS, ())
+        if sibling_id != entry.entry_id
+        and (sibling := hass.config_entries.async_get_entry(sibling_id)) is not None
+    )
+    return {
+        "title": owner.title,
+        "entry_id": owner.entry_id,
+        "siblings": list(siblings),
+    }
+
+
+def _outdoor_group_block(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """Detected agreement of this unit's outdoor readings with the others'.
+
+    Members of an outdoor unit no longer ask for these readings, so a verdict
+    that involves one of them stops moving once it is assigned. Those are not
+    listed as findings; the configured membership is named instead.
+    """
+    owner = owner_entry(hass, entry.entry_id)
+    units: list[dict[str, Any]] = []
+    for other_id, stats in get_tracker(hass).summary(entry.entry_id).items():
+        other = hass.config_entries.async_get_entry(other_id)
+        other_owner = owner_entry(hass, other_id)
+        item: dict[str, Any] = {
+            "title": other.title if other else "(removed)",
+            "assigned": other_owner.title if other_owner else None,
         }
+        if owner is None and other_owner is None:
+            item.update(
+                matches=stats.matches,
+                mismatches=stats.mismatches,
+                distinct_compressor_values=len(stats.frequencies),
+                verdict=stats.verdict,
+            )
+        units.append(item)
+    return {"assigned": owner.title if owner else None, "units": units}
+
+
+async def _indoor_unit_diagnostics(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any]:
+    """Diagnostics of one module entry, before redaction."""
     device = entry.runtime_data.device
 
     diagnostics = {
@@ -82,22 +158,8 @@ async def async_get_config_entry_diagnostics(
         "service_data_load": device.service_data.load_summary(),
         # Other units whose outdoor-unit readings agree with this one's, which
         # shows whether they hang on the same outdoor unit.
-        "outdoor_group": {
-            "units": [
-                {
-                    "title": (
-                        other.title
-                        if (other := hass.config_entries.async_get_entry(other_id))
-                        else "(removed)"
-                    ),
-                    "matches": stats.matches,
-                    "mismatches": stats.mismatches,
-                    "distinct_compressor_values": len(stats.frequencies),
-                    "verdict": stats.verdict,
-                }
-                for other_id, stats in get_tracker(hass).summary(entry.entry_id).items()
-            ]
-        },
+        "outdoor_group": _outdoor_group_block(hass, entry),
+        "outdoor_unit": _outdoor_unit_block(hass, entry),
         "aircon": asdict(device.airco),
         # Kept across restarts: the raw frames around every detected defrost
         # and which signal fired, to check the detection against other units.
@@ -113,4 +175,4 @@ async def async_get_config_entry_diagnostics(
             for code, state in device.research_data.states.items()
         }
 
-    return async_redact_data(diagnostics, TO_REDACT)
+    return diagnostics
