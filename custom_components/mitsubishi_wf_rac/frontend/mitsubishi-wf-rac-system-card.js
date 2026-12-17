@@ -15,20 +15,20 @@ const MIN_BOX_WIDTH = 130;
 // Own strings are kept to the few the frontend cannot supply; everything
 // else is the integration's entity names and HA's state formatting.
 const STRINGS = {
-  en: { noOutdoor: "No outdoor unit found", outdoorUnit: "Outdoor unit", title: "Title" },
-  de: { noOutdoor: "Keine Außeneinheit gefunden", outdoorUnit: "Außeneinheit", title: "Titel" },
-  es: { noOutdoor: "No se encontró ninguna unidad exterior", outdoorUnit: "Unidad exterior", title: "Título" },
-  fr: { noOutdoor: "Aucune unité extérieure trouvée", outdoorUnit: "Unité extérieure", title: "Titre" },
-  it: { noOutdoor: "Nessuna unità esterna trovata", outdoorUnit: "Unità esterna", title: "Titolo" },
-  ja: { noOutdoor: "室外機が見つかりません", outdoorUnit: "室外機", title: "タイトル" },
-  lt: { noOutdoor: "Lauko blokas nerastas", outdoorUnit: "Lauko blokas", title: "Pavadinimas" },
-  lv: { noOutdoor: "Ārējā iekārta nav atrasta", outdoorUnit: "Ārējā iekārta", title: "Nosaukums" },
-  nl: { noOutdoor: "Geen buitenunit gevonden", outdoorUnit: "Buitenunit", title: "Titel" },
-  pl: { noOutdoor: "Nie znaleziono jednostki zewnętrznej", outdoorUnit: "Jednostka zewnętrzna", title: "Tytuł" },
-  sv: { noOutdoor: "Ingen utomhusenhet hittades", outdoorUnit: "Utomhusenhet", title: "Rubrik" },
-  tr: { noOutdoor: "Dış ünite bulunamadı", outdoorUnit: "Dış ünite", title: "Başlık" },
-  "zh-hans": { noOutdoor: "未找到室外机", outdoorUnit: "室外机", title: "标题" },
-  "zh-hant": { noOutdoor: "找不到室外機", outdoorUnit: "室外機", title: "標題" },
+  en: { noOutdoor: "No outdoor unit found", outdoorUnit: "Outdoor unit", title: "Title", overview: "Overview", circuit: "Refrigerant circuit", superheat: "Superheat", view: "View" },
+  de: { noOutdoor: "Keine Außeneinheit gefunden", outdoorUnit: "Außeneinheit", title: "Titel", overview: "Übersicht", circuit: "Kältekreis", superheat: "Überhitzung", view: "Ansicht" },
+  es: { noOutdoor: "No se encontró ninguna unidad exterior", outdoorUnit: "Unidad exterior", title: "Título", overview: "Resumen", circuit: "Circuito frigorífico", superheat: "Sobrecalentamiento", view: "Vista" },
+  fr: { noOutdoor: "Aucune unité extérieure trouvée", outdoorUnit: "Unité extérieure", title: "Titre", overview: "Aperçu", circuit: "Circuit frigorifique", superheat: "Surchauffe", view: "Vue" },
+  it: { noOutdoor: "Nessuna unità esterna trovata", outdoorUnit: "Unità esterna", title: "Titolo", overview: "Panoramica", circuit: "Circuito frigorifero", superheat: "Surriscaldamento", view: "Vista" },
+  ja: { noOutdoor: "室外機が見つかりません", outdoorUnit: "室外機", title: "タイトル", overview: "概要", circuit: "冷媒回路", superheat: "過熱度", view: "表示" },
+  lt: { noOutdoor: "Lauko blokas nerastas", outdoorUnit: "Lauko blokas", title: "Pavadinimas", overview: "Apžvalga", circuit: "Šaltnešio kontūras", superheat: "Perkaitimas", view: "Rodinys" },
+  lv: { noOutdoor: "Ārējā iekārta nav atrasta", outdoorUnit: "Ārējā iekārta", title: "Nosaukums", overview: "Pārskats", circuit: "Dzesēšanas kontūrs", superheat: "Pārkarsējums", view: "Skats" },
+  nl: { noOutdoor: "Geen buitenunit gevonden", outdoorUnit: "Buitenunit", title: "Titel", overview: "Overzicht", circuit: "Koudemiddelcircuit", superheat: "Oververhitting", view: "Weergave" },
+  pl: { noOutdoor: "Nie znaleziono jednostki zewnętrznej", outdoorUnit: "Jednostka zewnętrzna", title: "Tytuł", overview: "Przegląd", circuit: "Obieg czynnika", superheat: "Przegrzanie", view: "Widok" },
+  sv: { noOutdoor: "Ingen utomhusenhet hittades", outdoorUnit: "Utomhusenhet", title: "Rubrik", overview: "Översikt", circuit: "Köldmediekrets", superheat: "Överhettning", view: "Vy" },
+  tr: { noOutdoor: "Dış ünite bulunamadı", outdoorUnit: "Dış ünite", title: "Başlık", overview: "Genel bakış", circuit: "Soğutucu devresi", superheat: "Aşırı ısınma", view: "Görünüm" },
+  "zh-hans": { noOutdoor: "未找到室外机", outdoorUnit: "室外机", title: "标题", overview: "概览", circuit: "制冷回路", superheat: "过热度", view: "视图" },
+  "zh-hant": { noOutdoor: "找不到室外機", outdoorUnit: "室外機", title: "標題", overview: "概覽", circuit: "冷媒迴路", superheat: "過熱度", view: "檢視" },
 };
 
 function strings(hass) {
@@ -41,8 +41,10 @@ function strings(hass) {
 function registries(hass) {
   return {
     devices: Object.values((hass && hass.devices) || {}),
+    // Hidden entities are kept: hiding only keeps an entity off generated
+    // dashboards, and users hide diagnostic sensors that this card shows.
     entities: Object.values((hass && hass.entities) || {}).filter(
-      (entry) => entry.platform === DOMAIN && !entry.hidden
+      (entry) => entry.platform === DOMAIN
     ),
   };
 }
@@ -64,21 +66,27 @@ function deviceName(device) {
   return (device && (device.name_by_user || device.name)) || NONE;
 }
 
-function findEntity(entities, deviceId, domain, key) {
-  const entry = entities.find(
-    (e) =>
-      e.device_id === deviceId &&
-      e.translation_key === key &&
-      e.entity_id.startsWith(domain + ".")
-  );
+// A visible entity wins over a hidden one with the same key.
+function pickEntity(matches) {
+  const entry = matches.find((e) => !e.hidden) || matches[0];
   return entry ? entry.entity_id : undefined;
 }
 
-function findClimate(entities, deviceId) {
-  const entry = entities.find(
-    (e) => e.device_id === deviceId && e.entity_id.startsWith("climate.")
+function findEntity(entities, deviceId, domain, key) {
+  return pickEntity(
+    entities.filter(
+      (e) =>
+        e.device_id === deviceId &&
+        e.translation_key === key &&
+        e.entity_id.startsWith(domain + ".")
+    )
   );
-  return entry ? entry.entity_id : undefined;
+}
+
+function findClimate(entities, deviceId) {
+  return pickEntity(
+    entities.filter((e) => e.device_id === deviceId && e.entity_id.startsWith("climate."))
+  );
 }
 
 // ------------------------------------------------------------------- model
@@ -138,12 +146,74 @@ function trimSharedPrefix(names) {
   return shared ? names.map((name) => name.slice(word.length).trim()) : names;
 }
 
-function buildModel(hass, config) {
+function valueOf(hass, entityId) {
+  return { id: entityId || "", t: entityId ? formatState(hass, entityId) : NONE, l: entityLabel(hass, entityId) };
+}
+
+function numeric(hass, entityId) {
+  const stateObj = entityId && hass.states[entityId];
+  if (!usable(stateObj)) return null;
+  const number = parseFloat(stateObj.state);
+  return Number.isFinite(number) ? number : null;
+}
+
+// The readings the refrigerant-circuit view draws. Kept apart from the
+// overview model so the overview does not re-render on EEV or coil changes.
+function buildCircuit(hass, entities, outdoorId, model, known) {
+  const id = (domain, key, deviceId) => findEntity(entities, deviceId || outdoorId, domain, key);
+  const format = new Intl.NumberFormat((hass.locale && hass.locale.language) || undefined, {
+    maximumFractionDigits: 1,
+  });
+  const cooling = model.outdoor.direction === "cooling";
+  const circuit = {
+    running: (numeric(hass, known.frequency) || 0) > 0,
+    outdoor: {
+      frequency: valueOf(hass, known.frequency),
+      current: valueOf(hass, known.current),
+      hotGas: valueOf(hass, id("sensor", "hot_gas_temp")),
+      coil: valueOf(hass, id("sensor", "outdoor_coil_temp")),
+      air: valueOf(hass, known.temperature),
+      defrost: valueOf(hass, known.defrost),
+    },
+    members: [],
+  };
+  for (const member of model.members) {
+    const deviceId = member.deviceId;
+    const position = id("sensor", "eev_position", deviceId);
+    const pulses = id("sensor", "eev_pulses", deviceId);
+    const eev = position && usable(hass.states[position]) ? position : pulses || position;
+    const coilId = id("sensor", "indoor_coil_temp", deviceId);
+    const outletId = id("sensor", "indoor_coil_outlet_temp", deviceId);
+    const coilTemp = numeric(hass, coilId);
+    const outletTemp = numeric(hass, outletId);
+    const superheat =
+      cooling && coilTemp !== null && outletTemp !== null
+        ? { id: outletId, l: strings(hass).superheat, t: `${strings(hass).superheat} ${format.format(outletTemp - coilTemp)} K` }
+        : null;
+    circuit.members.push({
+      eev: valueOf(hass, eev),
+      coil: valueOf(hass, coilId),
+      outlet: valueOf(hass, outletId),
+      superheat,
+      temps: { id: member.climate, l: member.name, t: `${member.current} \u2192 ${member.target}` },
+      fan: {
+        id: member.climate,
+        l: member.name,
+        t: formatAttribute(hass, member.climate, "fan_mode"),
+      },
+      demandChip: valueOf(hass, member.demandId),
+      waitingChip: valueOf(hass, member.waitingId),
+    });
+  }
+  return circuit;
+}
+
+function buildModel(hass, config, view) {
   const t = strings(hass);
   const { devices, entities } = registries(hass);
   const outdoorId = config.outdoor_unit || findOutdoorDeviceId(hass);
   const outdoorDevice = devices.find((d) => d.id === outdoorId);
-  const model = { title: config.title || "", noOutdoor: t.noOutdoor, outdoor: null, members: [] };
+  const model = { view, title: config.title || "", noOutdoor: t.noOutdoor, outdoor: null, members: [] };
   if (!outdoorDevice) return model;
 
   const id = (domain, key) => findEntity(entities, outdoorId, domain, key);
@@ -169,6 +239,7 @@ function buildModel(hass, config) {
     temperatureLabel: entityLabel(hass, temperature),
     currentLabel: entityLabel(hass, current),
     moreInfo: frequency || direction || temperature || "",
+    defrostId: defrost || "",
   };
 
   model.members = devices
@@ -188,6 +259,8 @@ function buildModel(hass, config) {
         target: formatAttribute(hass, climate, "temperature"),
         demand: isOn(hass, demand),
         demandLabel: entityLabel(hass, demand),
+        demandId: demand || "",
+        waitingId: waiting || "",
         waiting: isOn(hass, waiting),
         waitingLabel: entityLabel(hass, waiting),
       };
@@ -197,6 +270,7 @@ function buildModel(hass, config) {
   model.members.forEach((member, index) => {
     member.label = names[index];
   });
+  if (view === "circuit") model.circuit = buildCircuit(hass, entities, outdoorId, model, { frequency, current, temperature, defrost });
   return model;
 }
 
@@ -205,6 +279,51 @@ function buildModel(hass, config) {
 const STYLE = `
   :host { display: block; }
   ha-card { padding: 16px; container-type: inline-size; }
+  .switch { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+  .switch button { font: inherit; font-size: 0.85em; padding: 4px 12px; background: none; border: 0; color: var(--secondary-text-color); cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .circuit {
+    display: block; width: 100%; height: auto;
+    --heat: var(--state-climate-heat-color, #ff8100);
+    --cool: var(--state-climate-cool-color, #2b9af9);
+    --liquid: #a08a4a;
+    --amber: var(--warning-color, #ffa600);
+    --grey: var(--disabled-text-color, #9e9e9e);
+  }
+  .circuit text { font-size: 13px; fill: var(--primary-text-color); font-family: inherit; }
+  .circuit .sub, .circuit .mark { fill: var(--secondary-text-color); }
+  .circuit .name { font-weight: 500; }
+  .circuit .val { cursor: pointer; }
+  .circuit .val:hover text { text-decoration: underline; }
+  .circuit .unit { fill: none; stroke: var(--divider-color); stroke-width: 1.5; }
+  .circuit .unit.off { opacity: .6; }
+  .circuit .unit.serving.heating { stroke: var(--heat); }
+  .circuit .unit.serving.cooling { stroke: var(--cool); }
+  .circuit .part { fill: var(--ha-card-background, var(--card-background-color, #fff)); stroke: var(--primary-text-color); stroke-width: 1.5; }
+  .circuit .p, .circuit .coil { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .circuit .coil { stroke-width: 2.5; }
+  .circuit .hot { stroke: var(--heat); }
+  .circuit .cold { stroke: var(--cool); }
+  .circuit .liq { stroke: var(--liquid); }
+  .circuit .neutral { stroke: var(--grey); }
+  .circuit .p.run { stroke-dasharray: 7 5; animation: cflow 0.7s linear infinite; }
+  .circuit .p.dim { opacity: .35; }
+  .circuit .p.wait { stroke: var(--amber); stroke-dasharray: 5 5; }
+  @keyframes cflow { to { stroke-dashoffset: -12; } }
+  .circuit .cchip { cursor: pointer; }
+  .circuit .cchip circle { fill: var(--secondary-background-color, rgba(127,127,127,.25)); }
+  .circuit .cchip.demand circle { fill: color-mix(in srgb, var(--heat) 45%, transparent); }
+  .circuit.cooling .cchip.demand circle { fill: color-mix(in srgb, var(--cool) 45%, transparent); }
+  .circuit .cchip.waiting circle { fill: color-mix(in srgb, var(--amber) 55%, transparent); }
+  .circuit .cchip.defrost circle { fill: color-mix(in srgb, var(--cool) 45%, transparent); }
+  .circuit .cchip polygon, .circuit .cchip rect { fill: var(--primary-text-color); }
+  .circuit .stroke { fill: none; stroke: var(--primary-text-color); stroke-width: 1.5; stroke-linecap: round; }
+  .circuit .fan.spin .blades { animation: spin 1.2s linear infinite; }
+  .circuit .blades { transform-origin: 0 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .circuit .p.run, .circuit .fan.spin .blades { animation: none; }
+  }
   .title { font-size: 1.2em; font-weight: 500; padding-bottom: 12px; color: var(--primary-text-color); }
   .empty { color: var(--secondary-text-color); padding: 8px 0; }
   .system {
@@ -297,9 +416,10 @@ function el(tag, props, ...children) {
   return node;
 }
 
-function svgEl(tag, attrs) {
+function svgEl(tag, attrs, content) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (content !== undefined) node.textContent = content;
   return node;
 }
 
@@ -364,6 +484,10 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
   }
 
   setConfig(config) {
+    // The toggle is local; only a changed `view` option resets it.
+    if (this._view === undefined || config.view !== (this._config || {}).view) {
+      this._view = config.view === "circuit" ? "circuit" : "overview";
+    }
     this._config = { ...config };
     this._signature = "";
     if (this._hass) this._update();
@@ -375,7 +499,9 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 2 + 2 + (this._model && this._model.title ? 1 : 0);
+    const rows = this._model ? this._model.members.length : 2;
+    const base = this._view === "circuit" ? 3 + 3 * Math.max(rows, 1) : 4;
+    return base + (this._model && this._model.title ? 1 : 0);
   }
 
   getGridOptions() {
@@ -383,7 +509,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
   }
 
   _update() {
-    const model = buildModel(this._hass, this._config);
+    const model = buildModel(this._hass, this._config, this._view);
     this._model = model;
     const signature = JSON.stringify(model);
     if (signature === this._signature) return;
@@ -405,9 +531,25 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     if (!model.outdoor) {
       card.append(el("div", { class: "empty", text: model.noOutdoor }));
     } else {
-      card.append(this._system(model));
+      card.append(this._switch(model));
+      card.append(model.view === "circuit" ? this._circuit(model) : this._system(model));
     }
     this.shadowRoot.replaceChildren(el("style", { text: STYLE }), card);
+  }
+
+  _switch(model) {
+    const t = strings(this._hass);
+    const group = el("div", { class: "switch", role: "group" });
+    for (const [view, label] of [["overview", t.overview], ["circuit", t.circuit]]) {
+      const button = el("button", { type: "button", text: label, "aria-pressed": String(model.view === view) });
+      button.addEventListener("click", () => {
+        this._view = view;
+        this._signature = "";
+        this._update();
+      });
+      group.append(button);
+    }
+    return group;
   }
 
   _system(model) {
@@ -451,6 +593,156 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     for (const member of members) row.append(this._indoorBox(member));
     system.append(row);
     return system;
+  }
+
+  // ---------------------------------------------------------- circuit view
+
+  // One SVG in a fixed-width viewBox, so it scales with the card. Pipes are
+  // drawn in the direction the refrigerant flows, which is what the dash
+  // animation follows.
+  _circuit(model) {
+    const { outdoor, members, circuit } = model;
+    const count = Math.max(members.length, 1);
+    const ROW = 150;
+    const TOP = 10;
+    const rowY = (i) => TOP + 68 + i * ROW;
+    const gasY = (i) => rowY(i) - 22;
+    const liqY = (i) => rowY(i) + 22;
+    const liquidOut = Math.max(270, liqY(count - 1));
+    const height = Math.max(liquidOut + 15, TOP + count * ROW);
+    const GAS_X = 204;
+    const LIQ_X = 218;
+    const heating = outdoor.direction === "heating";
+    const cooling = outdoor.direction === "cooling";
+    const running = circuit.running;
+    const state = running ? "run" : "idle";
+    // Role of each line: the hot gas side is the compressor discharge and,
+    // while heating, the gas line to the indoor units; the cold side is the
+    // suction. The liquid line keeps its own colour either way.
+    const role = (hot) => (heating || cooling ? (hot ? "hot" : "cold") : "neutral");
+    const roles = {
+      D: role(true),
+      S: role(false),
+      C: role(cooling),
+      E: role(heating),
+      L: heating || cooling ? "liq" : "neutral",
+    };
+
+    const svg = svgEl("svg", {
+      class: `circuit ${outdoor.direction}`,
+      viewBox: `0 0 480 ${height}`,
+      role: "img",
+    });
+    const add = (node) => {
+      svg.append(node);
+      return node;
+    };
+    const pipe = (points, kind, mode, reverse) => {
+      const pts = reverse ? [...points].reverse() : points;
+      add(svgEl("path", { class: `p ${kind} ${mode}`, d: "M" + pts.map((p) => p.join(" ")).join(" L") }));
+    };
+    const text = (x, y, content, extra) =>
+      svgEl("text", { x, y, ...(extra || {}) }, content);
+    // A reading: tapping it opens the entity behind it.
+    const value = (x, y, v, anchor, extra) => {
+      const group = svgEl("g", { class: "val" });
+      group.append(svgEl("title", {}, v.l));
+      group.append(text(x, y, v.t, { "text-anchor": anchor || "start", ...(extra || {}) }));
+      if (v.id) group.addEventListener("click", () => this._moreInfo(v.id));
+      add(group);
+    };
+    const chipAt = (x, y, kind, v) => {
+      const group = svgEl("g", { class: `cchip ${kind}`, transform: `translate(${x} ${y})` });
+      group.append(svgEl("title", {}, v.l), svgEl("circle", { r: 9 }));
+      if (kind === "waiting") {
+        group.append(svgEl("rect", { x: -4, y: -5, width: 3, height: 10 }), svgEl("rect", { x: 1, y: -5, width: 3, height: 10 }));
+      } else if (kind === "demand") {
+        group.append(svgEl("polygon", { points: "1,-6 -4,1 0,1 -1,6 4,-1 0,-1" }));
+      } else {
+        group.append(
+          svgEl("path", { class: "stroke", d: "M0 -5 V5 M-4.3 -2.5 L4.3 2.5 M-4.3 2.5 L4.3 -2.5" })
+        );
+      }
+      if (v.id) group.addEventListener("click", () => this._moreInfo(v.id));
+      add(group);
+    };
+    const coil = (cx, top, bottom, kind) => {
+      const step = (bottom - top) / 8;
+      let d = `M${cx} ${top}`;
+      for (let i = 1; i < 8; i += 1) d += ` L${cx + (i % 2 ? -7 : 7)} ${top + step * i}`;
+      add(svgEl("path", { class: `coil ${kind}`, d: `${d} L${cx} ${bottom}` }));
+    };
+    const shorten = (name) => (name.length > 16 ? `${name.slice(0, 15)}…` : name);
+
+    // Outdoor unit.
+    add(svgEl("rect", { class: "unit", x: 4, y: 4, width: 186, height: height - 8, rx: 10 }));
+    const title = text(12, 18, shorten(outdoor.name), { class: "name" });
+    title.append(svgEl("title", {}, outdoor.name));
+    add(title);
+    if (outdoor.defrost) chipAt(176, 16, "defrost", circuit.outdoor.defrost);
+
+    // Lines first, so the parts sit on top of them.
+    pipe([[116, 187], [116, 71]], roles.D, state, false);
+    pipe([[100, 71], [100, 187]], roles.S, state, false);
+    pipe([[100, 41], [100, 24], [21, 24], [21, 40]], roles.C, state, heating);
+    pipe([[116, 41], [116, 24], [GAS_X, 24]], roles.E, state, cooling);
+    pipe([[21, 130], [21, liquidOut], [LIQ_X, liquidOut]], roles.L, state, heating);
+    pipe([[GAS_X, 24], [GAS_X, gasY(count - 1)]], roles.E, state, cooling);
+    pipe([[LIQ_X, liquidOut], [LIQ_X, liqY(0)]], roles.L, state, heating);
+
+    coil(21, 40, 130, heating ? "cold" : cooling ? "hot" : "neutral");
+    // Valve: the inner lines show which way it is switched.
+    add(svgEl("rect", { class: "part", x: 93, y: 41, width: 30, height: 30, rx: 3 }));
+    if (cooling) {
+      add(svgEl("path", { class: `p ${roles.D} idle`, d: "M116 71 L100 41" }));
+      add(svgEl("path", { class: `p ${roles.S} idle`, d: "M100 71 L116 41" }));
+    } else if (heating) {
+      add(svgEl("path", { class: `p ${roles.D} idle`, d: "M116 71 V41" }));
+      add(svgEl("path", { class: `p ${roles.S} idle`, d: "M100 71 V41" }));
+    }
+    add(svgEl("circle", { class: "part", cx: 108, cy: 205, r: 20 }));
+    add(text(108, 210, "M", { "text-anchor": "middle", class: "mark" }));
+
+    value(108, 240, circuit.outdoor.frequency, "middle");
+    value(108, 256, circuit.outdoor.current, "middle");
+    value(124, 124, circuit.outdoor.hotGas, "start");
+    value(36, 92, circuit.outdoor.coil, "start");
+    value(10, 152, circuit.outdoor.air, "start");
+
+    // Indoor units.
+    members.forEach((member, i) => {
+      const cy = rowY(i);
+      const data = circuit.members[i];
+      const mode = member.waiting ? "wait" : running ? (member.demand ? "run" : "dim") : "idle";
+      const serving = member.demand && !member.off;
+      add(svgEl("rect", { class: `unit${serving ? ` serving ${outdoor.direction}` : ""}${member.off ? " off" : ""}`, x: 262, y: cy - 68, width: 214, height: 136, rx: 10 }));
+      const name = text(270, cy - 52, shorten(member.label), { class: "name" });
+      name.append(svgEl("title", {}, member.name));
+      add(name);
+
+      pipe([[GAS_X, gasY(i)], [280, gasY(i)]], roles.E, mode, cooling);
+      pipe([[LIQ_X, liqY(i)], [280, liqY(i)]], roles.L, mode, heating);
+      coil(280, cy - 30, cy + 30, heating ? "hot" : cooling ? "cold" : "neutral");
+      add(svgEl("polygon", { class: "part", points: `240,${liqY(i) - 9} 249,${liqY(i)} 240,${liqY(i) + 9} 231,${liqY(i)}` }));
+      value(240, liqY(i) - 14, data.eev, "middle");
+
+      value(292, cy - 14, data.outlet, "start");
+      value(292, cy + 4, data.coil, "start");
+      if (data.superheat) value(274, cy + 52, data.superheat, "start", { class: "sub" });
+
+      const fan = svgEl("g", { class: `fan${serving ? " spin" : ""}`, transform: `translate(418 ${cy + 4})` });
+      fan.append(svgEl("circle", { class: "part", r: 15 }));
+      const blades = svgEl("g", { class: "blades" });
+      blades.append(svgEl("path", { class: "stroke", d: "M0 0 V-11 M0 0 L9.5 5.5 M0 0 L-9.5 5.5" }));
+      fan.append(blades);
+      add(fan);
+      value(418, cy - 24, data.temps, "middle");
+      value(418, cy + 34, data.fan, "middle", { class: "sub" });
+
+      if (member.demand) chipAt(460, cy - 54, "demand", data.demandChip);
+      if (member.waiting) chipAt(440, cy - 54, "waiting", data.waitingChip);
+    });
+    return svg;
   }
 
   _indoorBox(member) {
@@ -520,9 +812,21 @@ class MitsubishiWfRacSystemCardEditor extends HTMLElement {
     this._form.schema = [
       { name: "outdoor_unit", selector: { device: { integration: DOMAIN } } },
       { name: "title", selector: { text: {} } },
+      {
+        name: "view",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "overview", label: t.overview },
+              { value: "circuit", label: t.circuit },
+            ],
+          },
+        },
+      },
     ];
-    this._form.computeLabel = (schema) =>
-      schema.name === "outdoor_unit" ? t.outdoorUnit : t.title;
+    const labels = { outdoor_unit: t.outdoorUnit, title: t.title, view: t.view };
+    this._form.computeLabel = (schema) => labels[schema.name];
   }
 }
 

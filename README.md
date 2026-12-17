@@ -448,6 +448,8 @@ outdoor_unit: 0123456789abcdef0123456789abcdef  # optional: device id of the out
 
 Without `outdoor_unit` the card uses the first outdoor unit it finds.
 
+A switch at the top of the card changes to the refrigerant circuit: the compressor, four-way valve and coils drawn with live readings, and the expansion valve (EEV) and indoor coil of every indoor unit. Set `view: circuit` to start there; the default is `overview`. The EEV and indoor coil sensors are disabled by default, so enable them on the indoor units to see those points.
+
 ## Indoor temperature override
 
 `set_external_temperature` hands the unit a room temperature measured out in the room, and it regulates on that instead of the one its own return-air sensor reads.
