@@ -15,20 +15,20 @@ const MIN_BOX_WIDTH = 130;
 // Own strings are kept to the few the frontend cannot supply; everything
 // else is the integration's entity names and HA's state formatting.
 const STRINGS = {
-  en: { noOutdoor: "No outdoor unit found", outdoorUnit: "Outdoor unit", title: "Title", overview: "Overview", circuit: "Refrigerant circuit", superheat: "Superheat", view: "View" },
-  de: { noOutdoor: "Keine Außeneinheit gefunden", outdoorUnit: "Außeneinheit", title: "Titel", overview: "Übersicht", circuit: "Kältekreis", superheat: "Überhitzung", view: "Ansicht" },
-  es: { noOutdoor: "No se encontró ninguna unidad exterior", outdoorUnit: "Unidad exterior", title: "Título", overview: "Resumen", circuit: "Circuito frigorífico", superheat: "Sobrecalentamiento", view: "Vista" },
-  fr: { noOutdoor: "Aucune unité extérieure trouvée", outdoorUnit: "Unité extérieure", title: "Titre", overview: "Aperçu", circuit: "Circuit frigorifique", superheat: "Surchauffe", view: "Vue" },
-  it: { noOutdoor: "Nessuna unità esterna trovata", outdoorUnit: "Unità esterna", title: "Titolo", overview: "Panoramica", circuit: "Circuito frigorifero", superheat: "Surriscaldamento", view: "Vista" },
-  ja: { noOutdoor: "室外機が見つかりません", outdoorUnit: "室外機", title: "タイトル", overview: "概要", circuit: "冷媒回路", superheat: "過熱度", view: "表示" },
-  lt: { noOutdoor: "Lauko blokas nerastas", outdoorUnit: "Lauko blokas", title: "Pavadinimas", overview: "Apžvalga", circuit: "Šaltnešio kontūras", superheat: "Perkaitimas", view: "Rodinys" },
-  lv: { noOutdoor: "Ārējā iekārta nav atrasta", outdoorUnit: "Ārējā iekārta", title: "Nosaukums", overview: "Pārskats", circuit: "Dzesēšanas kontūrs", superheat: "Pārkarsējums", view: "Skats" },
-  nl: { noOutdoor: "Geen buitenunit gevonden", outdoorUnit: "Buitenunit", title: "Titel", overview: "Overzicht", circuit: "Koudemiddelcircuit", superheat: "Oververhitting", view: "Weergave" },
-  pl: { noOutdoor: "Nie znaleziono jednostki zewnętrznej", outdoorUnit: "Jednostka zewnętrzna", title: "Tytuł", overview: "Przegląd", circuit: "Obieg czynnika", superheat: "Przegrzanie", view: "Widok" },
-  sv: { noOutdoor: "Ingen utomhusenhet hittades", outdoorUnit: "Utomhusenhet", title: "Rubrik", overview: "Översikt", circuit: "Köldmediekrets", superheat: "Överhettning", view: "Vy" },
-  tr: { noOutdoor: "Dış ünite bulunamadı", outdoorUnit: "Dış ünite", title: "Başlık", overview: "Genel bakış", circuit: "Soğutucu devresi", superheat: "Aşırı ısınma", view: "Görünüm" },
-  "zh-hans": { noOutdoor: "未找到室外机", outdoorUnit: "室外机", title: "标题", overview: "概览", circuit: "制冷回路", superheat: "过热度", view: "视图" },
-  "zh-hant": { noOutdoor: "找不到室外機", outdoorUnit: "室外機", title: "標題", overview: "概覽", circuit: "冷媒迴路", superheat: "過熱度", view: "檢視" },
+  en: { noOutdoor: "No outdoor unit found", outdoorUnit: "Outdoor unit", title: "Title", overview: "Overview", circuit: "Refrigerant circuit", superheat: "Superheat", view: "View", hotGas: "Hot gas", coil: "Coil", outlet: "Outlet", air: "Outdoor air", eev: "EEV", compressor: "Compressor", valve: "4-way valve" },
+  de: { noOutdoor: "Keine Außeneinheit gefunden", outdoorUnit: "Außeneinheit", title: "Titel", overview: "Übersicht", circuit: "Kältekreis", superheat: "Überhitzung", view: "Ansicht", hotGas: "Heißgas", coil: "Wärmetauscher", outlet: "Austritt", air: "Außenluft", eev: "EEV", compressor: "Verdichter", valve: "4-Wege" },
+  es: { noOutdoor: "No se encontró ninguna unidad exterior", outdoorUnit: "Unidad exterior", title: "Título", overview: "Resumen", circuit: "Circuito frigorífico", superheat: "Sobrecalentamiento", view: "Vista", hotGas: "Gas caliente", coil: "Intercambiador", outlet: "Salida", air: "Aire exterior", eev: "EEV", compressor: "Compresor", valve: "4 vías" },
+  fr: { noOutdoor: "Aucune unité extérieure trouvée", outdoorUnit: "Unité extérieure", title: "Titre", overview: "Aperçu", circuit: "Circuit frigorifique", superheat: "Surchauffe", view: "Vue", hotGas: "Gaz chaud", coil: "Échangeur", outlet: "Sortie", air: "Air extérieur", eev: "EEV", compressor: "Compresseur", valve: "4 voies" },
+  it: { noOutdoor: "Nessuna unità esterna trovata", outdoorUnit: "Unità esterna", title: "Titolo", overview: "Panoramica", circuit: "Circuito frigorifero", superheat: "Surriscaldamento", view: "Vista", hotGas: "Gas caldo", coil: "Scambiatore", outlet: "Uscita", air: "Aria esterna", eev: "EEV", compressor: "Compressore", valve: "4 vie" },
+  ja: { noOutdoor: "室外機が見つかりません", outdoorUnit: "室外機", title: "タイトル", overview: "概要", circuit: "冷媒回路", superheat: "過熱度", view: "表示", hotGas: "高温ガス", coil: "熱交換器", outlet: "出口", air: "外気", eev: "EEV", compressor: "圧縮機", valve: "四方弁" },
+  lt: { noOutdoor: "Lauko blokas nerastas", outdoorUnit: "Lauko blokas", title: "Pavadinimas", overview: "Apžvalga", circuit: "Šaltnešio kontūras", superheat: "Perkaitimas", view: "Rodinys", hotGas: "Karštos dujos", coil: "Šilumokaitis", outlet: "Išėjimas", air: "Lauko oras", eev: "EEV", compressor: "Kompresorius", valve: "4 krypčių" },
+  lv: { noOutdoor: "Ārējā iekārta nav atrasta", outdoorUnit: "Ārējā iekārta", title: "Nosaukums", overview: "Pārskats", circuit: "Dzesēšanas kontūrs", superheat: "Pārkarsējums", view: "Skats", hotGas: "Karstā gāze", coil: "Siltummainis", outlet: "Izeja", air: "Āra gaiss", eev: "EEV", compressor: "Kompresors", valve: "4 virzienu" },
+  nl: { noOutdoor: "Geen buitenunit gevonden", outdoorUnit: "Buitenunit", title: "Titel", overview: "Overzicht", circuit: "Koudemiddelcircuit", superheat: "Oververhitting", view: "Weergave", hotGas: "Heetgas", coil: "Warmtewisselaar", outlet: "Uitlaat", air: "Buitenlucht", eev: "EEV", compressor: "Compressor", valve: "4-wegklep" },
+  pl: { noOutdoor: "Nie znaleziono jednostki zewnętrznej", outdoorUnit: "Jednostka zewnętrzna", title: "Tytuł", overview: "Przegląd", circuit: "Obieg czynnika", superheat: "Przegrzanie", view: "Widok", hotGas: "Gorący gaz", coil: "Wymiennik", outlet: "Wylot", air: "Powietrze zewn.", eev: "EEV", compressor: "Sprężarka", valve: "4-drogowy" },
+  sv: { noOutdoor: "Ingen utomhusenhet hittades", outdoorUnit: "Utomhusenhet", title: "Rubrik", overview: "Översikt", circuit: "Köldmediekrets", superheat: "Överhettning", view: "Vy", hotGas: "Hetgas", coil: "Värmeväxlare", outlet: "Utlopp", air: "Uteluft", eev: "EEV", compressor: "Kompressor", valve: "4-vägs" },
+  tr: { noOutdoor: "Dış ünite bulunamadı", outdoorUnit: "Dış ünite", title: "Başlık", overview: "Genel bakış", circuit: "Soğutucu devresi", superheat: "Aşırı ısınma", view: "Görünüm", hotGas: "Sıcak gaz", coil: "Eşanjör", outlet: "Çıkış", air: "Dış hava", eev: "EEV", compressor: "Kompresör", valve: "4 yollu" },
+  "zh-hans": { noOutdoor: "未找到室外机", outdoorUnit: "室外机", title: "标题", overview: "概览", circuit: "制冷回路", superheat: "过热度", view: "视图", hotGas: "热气", coil: "换热器", outlet: "出口", air: "室外空气", eev: "EEV", compressor: "压缩机", valve: "四通阀" },
+  "zh-hant": { noOutdoor: "找不到室外機", outdoorUnit: "室外機", title: "標題", overview: "概覽", circuit: "冷媒迴路", superheat: "過熱度", view: "檢視", hotGas: "熱氣", coil: "熱交換器", outlet: "出口", air: "室外空氣", eev: "EEV", compressor: "壓縮機", valve: "四通閥" },
 };
 
 function strings(hass) {
@@ -187,7 +187,7 @@ function buildCircuit(hass, entities, outdoorId, model, known) {
     const coilTemp = numeric(hass, coilId);
     const outletTemp = numeric(hass, outletId);
     const superheat =
-      cooling && coilTemp !== null && outletTemp !== null
+      cooling && member.demand && coilTemp !== null && outletTemp !== null
         ? { id: outletId, l: strings(hass).superheat, t: `${strings(hass).superheat} ${format.format(outletTemp - coilTemp)} K` }
         : null;
     circuit.members.push({
@@ -279,9 +279,15 @@ function buildModel(hass, config, view) {
 const STYLE = `
   :host { display: block; }
   ha-card { padding: 16px; container-type: inline-size; }
-  .switch { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
-  .switch button { font: inherit; font-size: 0.85em; padding: 4px 12px; background: none; border: 0; color: var(--secondary-text-color); cursor: pointer; }
-  .switch button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .switch { display: inline-flex; margin-bottom: 12px; }
+  .switch button {
+    font: inherit; font-size: 0.85em; padding: 4px 14px; cursor: pointer;
+    background: transparent; color: var(--primary-text-color);
+    border: 1px solid var(--primary-color, #03a9f4);
+  }
+  .switch button:first-child { border-radius: 8px 0 0 8px; }
+  .switch button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+  .switch button[aria-pressed="true"] { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); }
   .circuit {
     display: block; width: 100%; height: auto;
     --heat: var(--state-climate-heat-color, #ff8100);
@@ -290,8 +296,11 @@ const STYLE = `
     --amber: var(--warning-color, #ffa600);
     --grey: var(--disabled-text-color, #9e9e9e);
   }
-  .circuit text { font-size: 13px; fill: var(--primary-text-color); font-family: inherit; }
+  .circuit text { font-size: 14px; fill: var(--primary-text-color); font-family: inherit; }
   .circuit .sub, .circuit .mark { fill: var(--secondary-text-color); }
+  .circuit .sub { font-size: 12px; }
+  .circuit text.lab { font-size: 11px; fill: var(--secondary-text-color); }
+  .circuit .air { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .circuit .name { font-weight: 500; }
   .circuit .val { cursor: pointer; }
   .circuit .val:hover text { text-decoration: underline; }
@@ -602,16 +611,21 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
   // animation follows.
   _circuit(model) {
     const { outdoor, members, circuit } = model;
+    const t = strings(this._hass);
     const count = Math.max(members.length, 1);
     const ROW = 150;
     const TOP = 10;
     const rowY = (i) => TOP + 68 + i * ROW;
     const gasY = (i) => rowY(i) - 22;
     const liqY = (i) => rowY(i) + 22;
-    const liquidOut = Math.max(270, liqY(count - 1));
-    const height = Math.max(liquidOut + 15, TOP + count * ROW);
-    const GAS_X = 204;
-    const LIQ_X = 218;
+    // The outdoor box keeps the size its parts need; more indoor units only
+    // lengthen the manifold lines outside it.
+    const BOX_BOTTOM = 285;
+    const LIQUID_OUT = 270;
+    const height = Math.max(BOX_BOTTOM + 4, TOP + count * ROW);
+    const GAS_X = 250;
+    const LIQ_X = 264;
+    const IN_X = 326;
     const heating = outdoor.direction === "heating";
     const cooling = outdoor.direction === "cooling";
     const running = circuit.running;
@@ -630,7 +644,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
 
     const svg = svgEl("svg", {
       class: `circuit ${outdoor.direction}`,
-      viewBox: `0 0 480 ${height}`,
+      viewBox: `0 0 520 ${height}`,
       role: "img",
     });
     const add = (node) => {
@@ -641,13 +655,14 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       const pts = reverse ? [...points].reverse() : points;
       add(svgEl("path", { class: `p ${kind} ${mode}`, d: "M" + pts.map((p) => p.join(" ")).join(" L") }));
     };
-    const text = (x, y, content, extra) =>
-      svgEl("text", { x, y, ...(extra || {}) }, content);
-    // A reading: tapping it opens the entity behind it.
-    const value = (x, y, v, anchor, extra) => {
+    const text = (x, y, content, extra) => svgEl("text", { x, y, ...(extra || {}) }, content);
+    // A reading with its name above it; tapping opens the entity behind it.
+    const value = (x, y, v, anchor, label, extra) => {
       const group = svgEl("g", { class: "val" });
       group.append(svgEl("title", {}, v.l));
-      group.append(text(x, y, v.t, { "text-anchor": anchor || "start", ...(extra || {}) }));
+      const common = { "text-anchor": anchor || "start" };
+      if (label) group.append(text(x, y - 14, label, { ...common, class: "lab" }));
+      group.append(text(x, y, v.t, { ...common, ...(extra || {}) }));
       if (v.id) group.addEventListener("click", () => this._moreInfo(v.id));
       add(group);
     };
@@ -659,9 +674,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       } else if (kind === "demand") {
         group.append(svgEl("polygon", { points: "1,-6 -4,1 0,1 -1,6 4,-1 0,-1" }));
       } else {
-        group.append(
-          svgEl("path", { class: "stroke", d: "M0 -5 V5 M-4.3 -2.5 L4.3 2.5 M-4.3 2.5 L4.3 -2.5" })
-        );
+        group.append(svgEl("path", { class: "stroke", d: "M0 -5 V5 M-4.3 -2.5 L4.3 2.5 M-4.3 2.5 L4.3 -2.5" }));
       }
       if (v.id) group.addEventListener("click", () => this._moreInfo(v.id));
       add(group);
@@ -675,39 +688,49 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     const shorten = (name) => (name.length > 16 ? `${name.slice(0, 15)}…` : name);
 
     // Outdoor unit.
-    add(svgEl("rect", { class: "unit", x: 4, y: 4, width: 186, height: height - 8, rx: 10 }));
+    const COIL_X = 36;
+    const VALVE_X = 148;
+    add(svgEl("rect", { class: "unit", x: 4, y: 4, width: 232, height: BOX_BOTTOM - 4, rx: 10 }));
     const title = text(12, 18, shorten(outdoor.name), { class: "name" });
     title.append(svgEl("title", {}, outdoor.name));
     add(title);
-    if (outdoor.defrost) chipAt(176, 16, "defrost", circuit.outdoor.defrost);
+    if (outdoor.defrost) chipAt(222, 16, "defrost", circuit.outdoor.defrost);
 
     // Lines first, so the parts sit on top of them.
-    pipe([[116, 187], [116, 71]], roles.D, state, false);
-    pipe([[100, 71], [100, 187]], roles.S, state, false);
-    pipe([[100, 41], [100, 24], [21, 24], [21, 40]], roles.C, state, heating);
-    pipe([[116, 41], [116, 24], [GAS_X, 24]], roles.E, state, cooling);
-    pipe([[21, 130], [21, liquidOut], [LIQ_X, liquidOut]], roles.L, state, heating);
+    const portC = VALVE_X - 8;
+    const portE = VALVE_X + 8;
+    pipe([[portE, 187 - 20], [portE, 71]], roles.D, state, false);
+    pipe([[portC, 71], [portC, 187 - 20]], roles.S, state, false);
+    pipe([[portC, 41], [portC, 24], [COIL_X, 24], [COIL_X, 40]], roles.C, state, heating);
+    pipe([[portE, 41], [portE, 24], [GAS_X, 24]], roles.E, state, cooling);
+    pipe([[COIL_X, 130], [COIL_X, LIQUID_OUT], [LIQ_X, LIQUID_OUT]], roles.L, state, heating);
     pipe([[GAS_X, 24], [GAS_X, gasY(count - 1)]], roles.E, state, cooling);
-    pipe([[LIQ_X, liquidOut], [LIQ_X, liqY(0)]], roles.L, state, heating);
-
-    coil(21, 40, 130, heating ? "cold" : cooling ? "hot" : "neutral");
-    // Valve: the inner lines show which way it is switched.
-    add(svgEl("rect", { class: "part", x: 93, y: 41, width: 30, height: 30, rx: 3 }));
-    if (cooling) {
-      add(svgEl("path", { class: `p ${roles.D} idle`, d: "M116 71 L100 41" }));
-      add(svgEl("path", { class: `p ${roles.S} idle`, d: "M100 71 L116 41" }));
-    } else if (heating) {
-      add(svgEl("path", { class: `p ${roles.D} idle`, d: "M116 71 V41" }));
-      add(svgEl("path", { class: `p ${roles.S} idle`, d: "M100 71 V41" }));
+    pipe([[LIQ_X, LIQUID_OUT], [LIQ_X, liqY(0)]], roles.L, state, heating);
+    if (liqY(count - 1) > LIQUID_OUT) {
+      pipe([[LIQ_X, LIQUID_OUT], [LIQ_X, liqY(count - 1)]], roles.L, state, heating);
     }
-    add(svgEl("circle", { class: "part", cx: 108, cy: 205, r: 20 }));
-    add(text(108, 210, "M", { "text-anchor": "middle", class: "mark" }));
 
-    value(108, 240, circuit.outdoor.frequency, "middle");
-    value(108, 256, circuit.outdoor.current, "middle");
-    value(124, 124, circuit.outdoor.hotGas, "start");
-    value(36, 92, circuit.outdoor.coil, "start");
-    value(10, 152, circuit.outdoor.air, "start");
+    coil(COIL_X, 40, 130, heating ? "cold" : cooling ? "hot" : "neutral");
+    // Air arrows on the outside of the coil.
+    for (const y of [62, 85, 108]) add(svgEl("path", { class: "air", d: `M8 ${y} H22 M18 ${y - 4} L22 ${y} L18 ${y + 4}` }));
+    // Valve: the inner lines show which way it is switched.
+    add(svgEl("rect", { class: "part", x: VALVE_X - 15, y: 41, width: 30, height: 30, rx: 3 }));
+    if (cooling) {
+      add(svgEl("path", { class: `p ${roles.D} idle`, d: `M${portE} 71 L${portC} 41` }));
+      add(svgEl("path", { class: `p ${roles.S} idle`, d: `M${portC} 71 L${portE} 41` }));
+    } else if (heating) {
+      add(svgEl("path", { class: `p ${roles.D} idle`, d: `M${portE} 71 V41` }));
+      add(svgEl("path", { class: `p ${roles.S} idle`, d: `M${portC} 71 V41` }));
+    }
+    add(text(VALVE_X + 24, 60, t.valve, { class: "lab" }));
+    add(svgEl("circle", { class: "part", cx: VALVE_X, cy: 185, r: 20 }));
+    add(text(VALVE_X, 190, "M", { "text-anchor": "middle", class: "mark" }));
+
+    value(VALVE_X + 16, 124, circuit.outdoor.hotGas, "start", t.hotGas);
+    value(COIL_X + 14, 90, circuit.outdoor.coil, "start", t.coil);
+    value(COIL_X + 12, 176, circuit.outdoor.air, "start", t.air);
+    value(VALVE_X, 238, circuit.outdoor.frequency, "middle", t.compressor);
+    value(VALVE_X, 254, circuit.outdoor.current, "middle");
 
     // Indoor units.
     members.forEach((member, i) => {
@@ -715,32 +738,33 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       const data = circuit.members[i];
       const mode = member.waiting ? "wait" : running ? (member.demand ? "run" : "dim") : "idle";
       const serving = member.demand && !member.off;
-      add(svgEl("rect", { class: `unit${serving ? ` serving ${outdoor.direction}` : ""}${member.off ? " off" : ""}`, x: 262, y: cy - 68, width: 214, height: 136, rx: 10 }));
-      const name = text(270, cy - 52, shorten(member.label), { class: "name" });
+      add(svgEl("rect", { class: `unit${serving ? ` serving ${outdoor.direction}` : ""}${member.off ? " off" : ""}`, x: 308, y: cy - 68, width: 210, height: 136, rx: 10 }));
+      const name = text(316, cy - 52, shorten(member.label), { class: "name" });
       name.append(svgEl("title", {}, member.name));
       add(name);
 
-      pipe([[GAS_X, gasY(i)], [280, gasY(i)]], roles.E, mode, cooling);
-      pipe([[LIQ_X, liqY(i)], [280, liqY(i)]], roles.L, mode, heating);
-      coil(280, cy - 30, cy + 30, heating ? "hot" : cooling ? "cold" : "neutral");
-      add(svgEl("polygon", { class: "part", points: `240,${liqY(i) - 9} 249,${liqY(i)} 240,${liqY(i) + 9} 231,${liqY(i)}` }));
-      value(240, liqY(i) - 14, data.eev, "middle");
+      pipe([[GAS_X, gasY(i)], [IN_X, gasY(i)]], roles.E, mode, cooling);
+      pipe([[LIQ_X, liqY(i)], [IN_X, liqY(i)]], roles.L, mode, heating);
+      coil(IN_X, cy - 30, cy + 30, heating ? "hot" : cooling ? "cold" : "neutral");
+      const ex = 288;
+      add(svgEl("polygon", { class: "part", points: `${ex},${liqY(i) - 9} ${ex + 9},${liqY(i)} ${ex},${liqY(i) + 9} ${ex - 9},${liqY(i)}` }));
+      value(ex, liqY(i) - 14, data.eev, "middle", t.eev);
 
-      value(292, cy - 14, data.outlet, "start");
-      value(292, cy + 4, data.coil, "start");
-      if (data.superheat) value(274, cy + 52, data.superheat, "start", { class: "sub" });
+      value(IN_X + 14, cy - 14, data.outlet, "start", t.outlet);
+      value(IN_X + 14, cy + 12, data.coil, "start", t.coil);
+      if (data.superheat) value(316, cy + 54, data.superheat, "start", "", { class: "sub" });
 
-      const fan = svgEl("g", { class: `fan${serving ? " spin" : ""}`, transform: `translate(418 ${cy + 4})` });
+      const fan = svgEl("g", { class: `fan${serving ? " spin" : ""}`, transform: `translate(464 ${cy + 4})` });
       fan.append(svgEl("circle", { class: "part", r: 15 }));
       const blades = svgEl("g", { class: "blades" });
       blades.append(svgEl("path", { class: "stroke", d: "M0 0 V-11 M0 0 L9.5 5.5 M0 0 L-9.5 5.5" }));
       fan.append(blades);
       add(fan);
-      value(418, cy - 24, data.temps, "middle");
-      value(418, cy + 34, data.fan, "middle", { class: "sub" });
+      value(464, cy - 24, data.temps, "middle");
+      value(464, cy + 36, data.fan, "middle", "", { class: "sub" });
 
-      if (member.demand) chipAt(460, cy - 54, "demand", data.demandChip);
-      if (member.waiting) chipAt(440, cy - 54, "waiting", data.waitingChip);
+      if (member.demand) chipAt(506, cy - 54, "demand", data.demandChip);
+      if (member.waiting) chipAt(486, cy - 54, "waiting", data.waitingChip);
     });
     return svg;
   }
