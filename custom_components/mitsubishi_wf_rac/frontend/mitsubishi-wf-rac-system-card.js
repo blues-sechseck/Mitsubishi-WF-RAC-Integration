@@ -10,6 +10,7 @@
 const DOMAIN = "mitsubishi_wf_rac";
 const CARD_TYPE = "mitsubishi-wf-rac-system-card";
 const NONE = "–";
+const MIN_BOX_WIDTH = 130;
 
 // Own strings are kept to the few the frontend cannot supply; everything
 // else is the integration's entity names and HA's state formatting.
@@ -126,6 +127,17 @@ function entityLabel(hass, entityId) {
   );
 }
 
+// "Klima Schlafzimmer" and "Klima Wohnzimmer" read better as the room alone:
+// drop a leading word every name shares, but only if every name keeps
+// something after it.
+function trimSharedPrefix(names) {
+  if (names.length < 2) return names;
+  const first = (name) => name.split(/\s+/)[0];
+  const word = first(names[0]);
+  const shared = names.every((name) => first(name) === word && name.slice(word.length).trim());
+  return shared ? names.map((name) => name.slice(word.length).trim()) : names;
+}
+
 function buildModel(hass, config) {
   const t = strings(hass);
   const { devices, entities } = registries(hass);
@@ -181,6 +193,10 @@ function buildModel(hass, config) {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  const names = trimSharedPrefix(model.members.map((m) => m.name));
+  model.members.forEach((member, index) => {
+    member.label = names[index];
+  });
   return model;
 }
 
@@ -217,15 +233,15 @@ const STYLE = `
   .big { font-size: 1.3em; font-weight: 500; }
   .sub { color: var(--secondary-text-color); font-size: 0.85em; }
   .badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
-  .badge {
-    display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 10px;
-    font-size: 0.78em; background: var(--secondary-background-color, rgba(127,127,127,.15));
-    color: var(--primary-text-color); max-width: 100%;
+  .chip {
+    display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+    border-radius: 50%; flex: none; color: var(--primary-text-color);
+    background: var(--secondary-background-color, rgba(127,127,127,.15));
   }
-  .badge ha-icon { --mdc-icon-size: 14px; }
-  .badge.demand { background: color-mix(in srgb, var(--flow) 25%, transparent); }
-  .badge.waiting { background: color-mix(in srgb, var(--amber) 30%, transparent); }
-  .badge.defrost { background: color-mix(in srgb, var(--cool) 25%, transparent); }
+  .chip ha-icon { --mdc-icon-size: 14px; }
+  .chip.demand { background: color-mix(in srgb, var(--flow) 30%, transparent); }
+  .chip.waiting { background: color-mix(in srgb, var(--amber) 35%, transparent); }
+  .chip.defrost { background: color-mix(in srgb, var(--cool) 30%, transparent); }
   .pipes { display: block; width: 100%; height: 44px; }
   .pipe { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
   .pipe.idle { stroke: var(--divider-color); stroke-width: 2; }
@@ -238,10 +254,33 @@ const STYLE = `
   .indoor .name { font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button.box.serving { border-color: var(--flow); }
   button.box.off { opacity: .7; }
-  .temps { font-size: 1.05em; }
+  .temps { font-size: 1.05em; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 4px; }
+  .temps span, .values span, .sub { white-space: nowrap; }
+  /* Compact layout: one full-width row per indoor unit, a trunk down the left. */
+  .bus .outdoor { width: 100%; }
+  /* The trunk and branches are plain boxes so they follow the real row heights. */
+  .rows { position: relative; display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-left: 20px; }
+  .row { position: relative; --gap: 8px; }
+  .row:first-child { --gap: 12px; }
+  .seg { position: absolute; left: -12px; width: 2px; background: var(--flow); opacity: .5; }
+  .seg.up { top: calc(-1 * var(--gap)); height: calc(50% + var(--gap)); }
+  .seg.down { top: 50%; height: 50%; }
+  .branch { position: absolute; left: -12px; width: 12px; top: calc(50% - 1px); height: 2px; }
+  .branch.idle { background: var(--divider-color); }
+  .branch.off { background: var(--disabled-text-color, #9e9e9e); height: 1px; top: 50%; opacity: .6; }
+  .branch.waiting { background: repeating-linear-gradient(90deg, var(--amber) 0 4px, transparent 4px 7px); }
+  .branch.flow {
+    height: 4px; top: calc(50% - 2px);
+    background: repeating-linear-gradient(90deg, var(--flow) 0 5px, transparent 5px 10px);
+    background-size: 10px 100%; animation: branch-flow 0.8s linear infinite;
+  }
+  @keyframes branch-flow { to { background-position-x: 10px; } }
+  @media (prefers-reduced-motion: reduce) { .branch.flow { animation: none; } }
+  .bus button.box { flex-direction: row; flex-wrap: wrap; justify-content: space-between; text-align: left; width: 100%; gap: 2px 10px; }
+  .bus .name { flex: 1 1 80px; }
+  .bus .badges { flex: none; }
   @container (max-width: 420px) {
     .indoor .name, .temps { font-size: 0.85em; }
-    .badge { font-size: 0.7em; padding: 1px 5px; }
     button.box { padding: 8px 4px; }
   }
 `;
@@ -268,8 +307,10 @@ function icon(name) {
   return el("ha-icon", { icon: name });
 }
 
-function badge(kind, iconName, label) {
-  return el("span", { class: `badge ${kind}`, title: label }, icon(iconName), el("span", { text: label }));
+// Icon-only: the entity's name is the tooltip, so a long translated name
+// cannot push the chip out of its box.
+function chip(kind, iconName, label) {
+  return el("span", { class: `chip ${kind}`, title: label, "aria-label": label }, icon(iconName));
 }
 
 function pipeClass(member) {
@@ -294,6 +335,32 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
   static getStubConfig(hass) {
     const outdoor = findOutdoorDeviceId(hass);
     return outdoor ? { outdoor_unit: outdoor } : {};
+  }
+
+  connectedCallback() {
+    // Width, not a container query: the layout changes structure, so the
+    // choice has to be made in script. Only a change of layout re-renders,
+    // and the compact layout changes height, never width, so it cannot
+    // trigger itself.
+    this._observer = new ResizeObserver(() => this._measure());
+    this._observer.observe(this);
+  }
+
+  disconnectedCallback() {
+    if (this._observer) this._observer.disconnect();
+    this._observer = null;
+  }
+
+  _measure() {
+    const count = this._model ? this._model.members.length : 0;
+    const width = this.getBoundingClientRect().width;
+    // Card padding (2 x 16) and the 8px gaps between boxes come off first.
+    const perBox = (width - 32 - 8 * (count - 1)) / Math.max(count, 1);
+    const compact = width > 0 && count > 1 && perBox < MIN_BOX_WIDTH;
+    if (compact === Boolean(this._compact)) return;
+    this._compact = compact;
+    this._signature = "";
+    if (this._hass) this._update();
   }
 
   setConfig(config) {
@@ -322,6 +389,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     if (signature === this._signature) return;
     this._signature = signature;
     this._render(model);
+    this._measure();
   }
 
   _moreInfo(entityId) {
@@ -360,13 +428,14 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       values
     );
     if (outdoor.defrost) {
-      box.append(el("div", { class: "badges" }, badge("defrost", "mdi:snowflake-melt", outdoor.defrostLabel)));
+      box.append(el("div", { class: "badges" }, chip("defrost", "mdi:snowflake-melt", outdoor.defrostLabel)));
     }
     box.addEventListener("click", () => this._moreInfo(outdoor.moreInfo));
     system.append(box);
 
     const count = members.length;
     if (!count) return system;
+    if (this._compact) return this._bus(system, members);
 
     // Equal columns, so the centre of column i is (i + 0.5) / count of the
     // width: the pipes can be drawn in a stretched viewBox without measuring.
@@ -379,23 +448,40 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
 
     const row = el("div", { class: "indoor" });
     row.style.gridTemplateColumns = `repeat(${count}, minmax(0, 1fr))`;
-    for (const member of members) {
-      const serving = member.demand && !member.off;
-      const unit = el(
-        "button",
-        { class: `box${serving ? " serving" : ""}${member.off ? " off" : ""}`, type: "button" },
-        el("div", { class: "name", title: member.name, text: member.name }),
-        el("div", { class: "sub", text: member.mode }),
-        el("div", { class: "temps", text: `${member.current} → ${member.target}` })
-      );
-      const badges = el("div", { class: "badges" });
-      if (member.demand) badges.append(badge("demand", "mdi:flash", member.demandLabel));
-      if (member.waiting) badges.append(badge("waiting", "mdi:timer-sand", member.waitingLabel));
-      if (badges.childElementCount) unit.append(badges);
-      unit.addEventListener("click", () => this._moreInfo(member.climate));
-      row.append(unit);
-    }
+    for (const member of members) row.append(this._indoorBox(member));
     system.append(row);
+    return system;
+  }
+
+  _indoorBox(member) {
+    const serving = member.demand && !member.off;
+    const unit = el(
+      "button",
+      { class: `box${serving ? " serving" : ""}${member.off ? " off" : ""}`, type: "button", title: member.name },
+      el("div", { class: "name", text: member.label }),
+      el("div", { class: "sub", text: member.mode }),
+      el("div", { class: "temps" }, el("span", { text: member.current }), el("span", { text: `→ ${member.target}` }))
+    );
+    const chips = el("div", { class: "badges" });
+    if (member.demand) chips.append(chip("demand", "mdi:flash", member.demandLabel));
+    if (member.waiting) chips.append(chip("waiting", "mdi:timer-sand", member.waitingLabel));
+    if (chips.childElementCount) unit.append(chips);
+    unit.addEventListener("click", () => this._moreInfo(member.climate));
+    return unit;
+  }
+
+  // Narrow card, many indoor units: one row per unit, hung on a trunk that
+  // runs down the left from the outdoor unit.
+  _bus(system, members) {
+    system.classList.add("bus");
+    const rows = el("div", { class: "rows" });
+    members.forEach((member, index) => {
+      const row = el("div", { class: "row" }, el("div", { class: "seg up" }));
+      if (index < members.length - 1) row.append(el("div", { class: "seg down" }));
+      row.append(el("div", { class: `branch ${pipeClass(member)}` }), this._indoorBox(member));
+      rows.append(row);
+    });
+    system.append(rows);
     return system;
   }
 }
