@@ -223,10 +223,17 @@ These three are deprecated (see [Deprecated](#deprecated)): they duplicate the c
 
 On a multi-split, several indoor units hang on one outdoor unit, and every one of them reports the
 outdoor unit's readings with the same value: three indoor units, three identical compressor
-frequencies. The module's API has no notion of an outdoor unit, so nothing detects this - you say
-which units belong together.
+frequencies. The module's API has no notion of an outdoor unit, so the integration compares the
+outdoor readings the indoor units report anyway.
 
-**Settings** > **Devices & Services** > **Mitsubishi WF-RAC** > **Add entry** offers
+Once it is sure that two or more indoor units without an outdoor unit share one, it offers them as
+a discovered outdoor unit under **Settings** > **Devices & Services**; confirm it and pick a name.
+An indoor unit that matches a member of an existing outdoor unit is offered as an addition to it.
+This needs operation data on (see [Options](#options)) and some heating or cooling, since an idle
+outdoor unit has nothing to compare. A single-split is never offered: one indoor unit without a
+partner cannot be told apart from one nobody has grouped yet.
+
+To set one up by hand, **Settings** > **Devices & Services** > **Mitsubishi WF-RAC** > **Add entry** offers
 *Add an outdoor unit for indoor units already set up* as soon as an indoor unit exists that
 belongs to no outdoor unit yet. Pick a name and the indoor units; that adds one more device, with
 the indoor units' devices listed under it. A single-split can have one too, with its one indoor
@@ -269,6 +276,9 @@ Direction and Defrosting have a value.
 Energy Usage stays on the indoor units: each counter carries the whole outdoor unit's consumption
 while its own unit runs (see Energy Usage Total), which makes it neither an indoor nor an outdoor
 reading. Silent operation stays there too for now.
+
+The outdoor unit's diagnostics hold the diagnostics of every indoor unit on it, so one download
+covers the whole system.
 
 # Data updates
 
