@@ -258,6 +258,17 @@
               "overshoot_heat": "製熱同理：房間高於設定值填正數，低於設定值填負數。"
             }
           },
+          "predictive_heating": {
+            "name": "預測性過衝補償（實驗性）",
+            "data": {
+              "predictive_heating": "啟用預測性過衝補償",
+              "predictive_heating_max": "預測性過衝補償上限"
+            },
+            "data_description": {
+              "predictive_heating": "製熱模式下，在房間接近設定溫度時暫時提高傳送給冷氣的室溫。與固定的「製熱過衝」設定相互獨立。",
+              "predictive_heating_max": "額外修正的上限。預設值為 1.5 °C。"
+            }
+          },
           "setpoint_offsets": {
             "name": "設定溫度修正",
             "description": "改變送往空調的數值，卡片上仍顯示你設定的值。使用來源時，上面的過衝修正更合適；兩者都設定則兩者都會生效。",
@@ -512,6 +523,9 @@
       },
       "indoor_humidity": {
         "name": "濕度"
+      },
+      "predictive_compensation": {
+        "name": "預測性補償"
       },
       "setpoint_compensation": {
         "name": "設定溫度補償"

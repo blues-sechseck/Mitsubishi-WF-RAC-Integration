@@ -205,6 +205,17 @@
               "overshoot_heat": "Lo mismo para la calefacción, y solo en modo calefacción: positivo si la estancia acaba por encima de tu consigna, negativo si se queda por debajo."
             }
           },
+          "predictive_heating": {
+            "name": "Compensación predictiva del sobrepaso (experimental)",
+            "data": {
+              "predictive_heating": "Activar la compensación predictiva del sobrepaso",
+              "predictive_heating_max": "Compensación predictiva máxima"
+            },
+            "data_description": {
+              "predictive_heating": "En modo calefacción, eleva temporalmente la temperatura ambiente enviada a la unidad mientras la habitación se acerca a la consigna. Es independiente del ajuste fijo «Sobrepaso en calefacción».",
+              "predictive_heating_max": "Corrección adicional máxima. El valor predeterminado es 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Compensaciones de consigna",
             "description": "Cambian la consigna enviada a la unidad mientras la tarjeta sigue mostrando la tuya. Si usas una fuente, el sobrepaso de arriba es la mejor palanca; si configuras ambos, se aplican los dos.",
@@ -395,6 +406,9 @@
       },
       "indoor_humidity": {
         "name": "Humedad"
+      },
+      "predictive_compensation": {
+        "name": "Compensación predictiva"
       },
       "setpoint_compensation": {
         "name": "Compensación de consigna"

@@ -205,6 +205,17 @@
               "overshoot_heat": "Detsamma för värme, och bara i värmeläge: positivt om rummet hamnar över din inställning, negativt om det stannar under den."
             }
           },
+          "predictive_heating": {
+            "name": "Förutseende kompensation av översläpp (experimentell)",
+            "data": {
+              "predictive_heating": "Aktivera förutseende kompensation av översläpp",
+              "predictive_heating_max": "Högsta förutseende kompensation"
+            },
+            "data_description": {
+              "predictive_heating": "I värmeläge höjs rumstemperaturen som skickas till enheten tillfälligt medan rummet närmar sig börvärdet. Det är skilt från den fasta inställningen ”Översläpp vid värme”.",
+              "predictive_heating_max": "Största extra korrigering. Standard är 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Börvärdesjusteringar",
             "description": "Ändra inställningen som skickas till enheten medan kortet fortsätter visa din. Med en källa i bruk är översläppet ovan det bättre verktyget, och om du anger båda gäller båda.",
@@ -395,6 +406,9 @@
       },
       "indoor_humidity": {
         "name": "Luftfuktighet"
+      },
+      "predictive_compensation": {
+        "name": "Förutseende kompensation"
       },
       "setpoint_compensation": {
         "name": "Börvärdeskompensation"

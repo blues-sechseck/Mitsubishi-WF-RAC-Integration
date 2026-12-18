@@ -205,6 +205,17 @@
               "overshoot_heat": "To samo dla grzania i tylko w trybie grzania: dodatnie, jeśli pomieszczenie kończy powyżej Twojej nastawy, ujemne, jeśli zatrzymuje się poniżej niej."
             }
           },
+          "predictive_heating": {
+            "name": "Predykcyjna kompensacja przeregulowania (eksperymentalna)",
+            "data": {
+              "predictive_heating": "Włącz predykcyjną kompensację przeregulowania",
+              "predictive_heating_max": "Maksymalna kompensacja predykcyjna"
+            },
+            "data_description": {
+              "predictive_heating": "W trybie grzania tymczasowo podnosi temperaturę pokojową wysyłaną do jednostki, gdy pokój zbliża się do temperatury zadanej. Działa niezależnie od stałego ustawienia „Przeregulowanie grzania”.",
+              "predictive_heating_max": "Maksymalna dodatkowa korekta. Domyślnie 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Korekty temperatury zadanej",
             "description": "Zmienia nastawę wysyłaną do urządzenia, podczas gdy karta nadal pokazuje Twoją. Przy używanym źródle lepszym narzędziem jest przeregulowanie powyżej, a ustawienie obu stosuje obie.",
@@ -395,6 +406,9 @@
       },
       "indoor_humidity": {
         "name": "Wilgotność"
+      },
+      "predictive_compensation": {
+        "name": "Kompensacja predykcyjna"
       },
       "setpoint_compensation": {
         "name": "Korekta temperatury zadanej"
