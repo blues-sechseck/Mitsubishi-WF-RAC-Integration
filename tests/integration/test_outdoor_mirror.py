@@ -120,6 +120,17 @@ def _copy(hass: HomeAssistant, entry: MockConfigEntry, kind: str) -> er.Registry
     )
 
 
+def _button(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> er.RegistryEntry:
+    """Register an indoor unit's button as its platform would."""
+    airco_id = entry.data[CONF_AIRCO_ID]
+    return er.async_get(hass).async_get_or_create(
+        "button",
+        DOMAIN,
+        f"{DOMAIN}-{airco_id}-{key}",
+        config_entry=entry,
+    )
+
+
 def _hidden_by(hass: HomeAssistant, registered: er.RegistryEntry) -> HIDER | None:
     current = er.async_get(hass).async_get(registered.entity_id)
     assert current is not None
@@ -170,6 +181,32 @@ async def test_copies_are_hidden_and_given_back_on_removal(
     assert _hidden_by(hass, frequency) is None
     assert _hidden_by(hass, outside) is None
     assert _hidden_by(hass, users_own) is HIDER.USER
+
+
+async def test_energy_copies_and_reset_button_are_hidden_and_given_back(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """The per-head energy sensors report the whole outdoor unit, so on a
+    multi-split they are hidden in favour of the outdoor unit's own, and the
+    per-head reset button with them. All come back when the unit goes away."""
+    first_entry, _ = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "off")
+    energy = _copy(hass, first_entry, "energy")
+    energy_total = _copy(hass, first_entry, "energy-total")
+    reset = _button(hass, first_entry, "reset-energy-total")
+
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    assert _hidden_by(hass, energy) is HIDER.INTEGRATION
+    assert _hidden_by(hass, energy_total) is HIDER.INTEGRATION
+    assert _hidden_by(hass, reset) is HIDER.INTEGRATION
+
+    assert await hass.config_entries.async_remove(outdoor.entry_id)
+    await hass.async_block_till_done()
+
+    assert _hidden_by(hass, energy) is None
+    assert _hidden_by(hass, energy_total) is None
+    assert _hidden_by(hass, reset) is None
 
 
 async def test_a_reload_keeps_the_copies_hidden(

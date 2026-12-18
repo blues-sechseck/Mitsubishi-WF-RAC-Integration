@@ -13,6 +13,7 @@ from . import MitsubishiWfRacConfigEntry
 from .const import DOMAIN, SIGNAL_SET_ENERGY_TOTAL
 from .coordinator import Device
 from .entity import WfRacEntity
+from .outdoor import OutdoorUnit, OutdoorUnitEntity, is_outdoor_unit_entry
 
 # Read-only as far as the device is concerned: the coordinator does the
 # polling, and nothing on this platform sends a request of its own.
@@ -25,6 +26,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up button entries."""
+
+    if is_outdoor_unit_entry(entry):
+        unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
+        async_add_entities([OutdoorUnitEnergyTotalResetButton(unit)])
+        return
 
     device: Device = entry.runtime_data.device
 
@@ -65,6 +71,34 @@ class EnergyTotalResetButton(WfRacEntity, ButtonEntity):
 
     def _mark_state_unknown(self) -> None:
         """A button carries no state, so there is nothing to drop."""
+
+    def _update_state(self) -> None:
+        """No state to reflect - the button has none."""
+
+
+# HACS only: resets OutdoorUnitEnergyTotalSensor, so it goes wherever that goes.
+class OutdoorUnitEnergyTotalResetButton(OutdoorUnitEntity, ButtonEntity):
+    """Resets the outdoor unit's accumulated Energy Usage Total back to zero.
+
+    Reaches the sensor over SIGNAL_SET_ENERGY_TOTAL keyed by the outdoor unit's
+    entry id, rather than holding a reference to it, since the two live on
+    separately set up platforms.
+    """
+
+    _attr_translation_key = "reset_energy_total"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, unit: OutdoorUnit) -> None:
+        """Initialize the button."""
+        super().__init__(unit, "reset-energy-total")
+
+    async def async_press(self) -> None:
+        """Handle the button press."""
+        async_dispatcher_send(
+            self.hass,
+            f"{SIGNAL_SET_ENERGY_TOTAL}_{self._unit.entry.entry_id}",
+            0.0,
+        )
 
     def _update_state(self) -> None:
         """No state to reflect - the button has none."""
