@@ -22,7 +22,7 @@ from homeassistant.helpers import (
 from homeassistant.helpers.typing import ConfigType
 
 from .account_slots import registration_full_issue_id
-from .card import async_register_card
+from .card import async_announce_card, async_register_card
 from .const import (
     CONF_AIRCO_ID,
     CONF_AVAILABILITY_CHECK,
@@ -430,6 +430,7 @@ async def _async_setup_outdoor_unit(hass: HomeAssistant, entry: ConfigEntry) -> 
     unit.async_start()
     entry.runtime_data = OutdoorUnitData(unit)
     await hass.config_entries.async_forward_entry_setups(entry, OUTDOOR_UNIT_PLATFORMS)
+    await async_announce_card(hass)
     return True
 
 
