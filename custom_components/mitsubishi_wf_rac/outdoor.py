@@ -278,8 +278,13 @@ class OutdoorUnit:
     def async_start(self) -> None:
         """Attach to the members that are loaded, and to the ones that follow."""
         device_registry = dr.async_get(self.hass)
+        # Spelled out rather than unpacking device_info, which newer Home
+        # Assistant versions no longer allow.
         device_registry.async_get_or_create(
-            config_entry_id=self.entry.entry_id, **self.device_info
+            config_entry_id=self.entry.entry_id,
+            identifiers={outdoor_unit_identifier(self.entry.entry_id)},
+            manufacturer="Mitsubishi Heavy Industries",
+            name=self.entry.title,
         )
         self._unsub_signal = async_dispatcher_connect(
             self.hass, SIGNAL_INDOOR_UNIT_CHANGED, self._async_member_changed
