@@ -12,6 +12,14 @@ This is a Home Assistant integration for **Mitsubishi Heavy Industries** air con
 the WF-RAC WiFi module and the **"Smart M-Air"** app. It is an independent community project and is
 not affiliated with or endorsed by Mitsubishi Heavy Industries.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/main/docs/images/system-card-overview.png" alt="System card, overview" width="49%">
+  <img src="https://raw.githubusercontent.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/main/docs/images/system-card-circuit.png" alt="System card, refrigerant circuit" width="49%">
+</p>
+
+On a multi-split, the [system card](#system-card) shows the outdoor unit with its indoor units, and
+the refrigerant circuit with live readings. It comes with the integration and needs no extra setup.
+
 > **Not compatible with Mitsubishi Electric systems** (e.g. those using a MAC-577IF2-E interface) or
 > the MELCloud platform — those are a different manufacturer with a different app and protocol. If
 > your unit uses MELCloud, see Home Assistant's built-in
@@ -429,7 +437,7 @@ target. All but the last target the climate entity.
 | `set_energy_total` | `value` | Targets the **Energy Usage Total sensor**, not the climate entity. Sets that total to a given figure in kWh — `0` to reset it, or a reading carried over from a meter you kept previously. Only the integration's own total; the unit's own counter cannot be written. |
 
 
-### System card
+# System card
 
 The `mitsubishi-wf-rac-system-card` draws the outdoor unit with its indoor units below it. The outdoor
 unit shows its operating direction, compressor frequency, outdoor temperature and, when it is
