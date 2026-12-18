@@ -205,6 +205,17 @@
               "overshoot_heat": "La même chose pour le chauffage, uniquement en mode chauffage : positif si la pièce finit au-dessus de votre consigne, négatif si elle s'arrête en dessous."
             }
           },
+          "predictive_heating": {
+            "name": "Compensation prédictive du dépassement (expérimental)",
+            "data": {
+              "predictive_heating": "Activer la compensation prédictive du dépassement",
+              "predictive_heating_max": "Compensation prédictive maximale"
+            },
+            "data_description": {
+              "predictive_heating": "En mode chauffage, augmente temporairement la température ambiante envoyée à l'unité pendant que la pièce approche de la consigne. Indépendant du réglage fixe « Dépassement en chauffage ».",
+              "predictive_heating_max": "Correction supplémentaire maximale. La valeur par défaut est 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Décalages de consigne",
             "description": "Modifie la consigne envoyée à l'appareil, tandis que la carte continue d'afficher la vôtre. Si une source est utilisée, le dépassement ci-dessus est le meilleur levier ; si vous définissez les deux, les deux s'appliquent.",
@@ -395,6 +406,9 @@
       },
       "indoor_humidity": {
         "name": "Humidité"
+      },
+      "predictive_compensation": {
+        "name": "Compensation prédictive"
       },
       "setpoint_compensation": {
         "name": "Compensation de consigne"

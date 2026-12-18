@@ -258,6 +258,17 @@
               "overshoot_heat": "Dasselbe fürs Heizen, und nur im Modus Heizen: positiv, wenn der Raum über Ihrer Einstellung landet, negativ, wenn er darunter bleibt."
             }
           },
+          "predictive_heating": {
+            "name": "Vorausschauender Überschwing-Ausgleich (experimentell)",
+            "data": {
+              "predictive_heating": "Vorausschauenden Überschwing-Ausgleich einschalten",
+              "predictive_heating_max": "Höchster vorausschauender Ausgleich"
+            },
+            "data_description": {
+              "predictive_heating": "Hebt im Heizbetrieb die an das Gerät gesendete Raumtemperatur vorübergehend an, solange sich der Raum dem Sollwert nähert. Unabhängig von der festen Einstellung „Überschwingen Heizen“.",
+              "predictive_heating_max": "Größte zusätzliche Korrektur. Standard ist 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Sollwert-Korrekturen",
             "description": "Verschieben den Wert, der ans Gerät geht, während die Karte weiterhin Ihren zeigt. Bei genutzter Quelle ist der Überschwing-Wert oben der bessere Hebel; sind beide gesetzt, wirken auch beide.",
@@ -512,6 +523,9 @@
       },
       "indoor_humidity": {
         "name": "Luftfeuchtigkeit"
+      },
+      "predictive_compensation": {
+        "name": "Vorausschauender Ausgleich"
       },
       "setpoint_compensation": {
         "name": "Sollwert-Korrektur"

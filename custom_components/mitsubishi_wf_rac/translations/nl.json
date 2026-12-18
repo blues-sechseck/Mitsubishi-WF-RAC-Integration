@@ -258,6 +258,17 @@
               "overshoot_heat": "Hetzelfde voor verwarmen: positief als de kamer boven je instelling uitkomt, negatief als hij eronder blijft."
             }
           },
+          "predictive_heating": {
+            "name": "Voorspellende overshootcompensatie (experimenteel)",
+            "data": {
+              "predictive_heating": "Voorspellende overshootcompensatie inschakelen",
+              "predictive_heating_max": "Maximale voorspellende compensatie"
+            },
+            "data_description": {
+              "predictive_heating": "Verhoogt in de verwarmingsstand tijdelijk de kamertemperatuur die naar het apparaat gaat, terwijl de kamer het setpoint nadert. Dit staat los van de vaste instelling „Overshoot verwarmen”.",
+              "predictive_heating_max": "Maximale extra correctie. Standaard is 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Correcties op het instelpunt",
             "description": "Verschuiven de waarde die naar de airco gaat, terwijl de kaart die van jou blijft tonen. Met een bron in gebruik is de overshoot hierboven de betere knop; staan ze allebei ingesteld, dan werken ze allebei.",
@@ -512,6 +523,9 @@
       },
       "indoor_humidity": {
         "name": "Luchtvochtigheid"
+      },
+      "predictive_compensation": {
+        "name": "Voorspellende compensatie"
       },
       "setpoint_compensation": {
         "name": "Setpoint-correctie"

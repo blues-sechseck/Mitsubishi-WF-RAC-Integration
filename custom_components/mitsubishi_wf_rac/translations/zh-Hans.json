@@ -258,6 +258,17 @@
               "overshoot_heat": "制热同理：房间高于设定值填正数，低于设定值填负数。"
             }
           },
+          "predictive_heating": {
+            "name": "预测性过冲补偿（实验性）",
+            "data": {
+              "predictive_heating": "启用预测性过冲补偿",
+              "predictive_heating_max": "预测性过冲补偿上限"
+            },
+            "data_description": {
+              "predictive_heating": "制热模式下，在房间接近设定温度时临时提高发送给空调的室温。与固定的“制热过冲”设置相互独立。",
+              "predictive_heating_max": "额外修正的上限。默认值为 1.5 °C。"
+            }
+          },
           "setpoint_offsets": {
             "name": "设定温度修正",
             "description": "改变发送给空调的数值，卡片上仍显示你设定的值。使用来源时，上面的过冲修正更合适；两者都设置则两者都会生效。",
@@ -512,6 +523,9 @@
       },
       "indoor_humidity": {
         "name": "湿度"
+      },
+      "predictive_compensation": {
+        "name": "预测性补偿"
       },
       "setpoint_compensation": {
         "name": "设定温度补偿"

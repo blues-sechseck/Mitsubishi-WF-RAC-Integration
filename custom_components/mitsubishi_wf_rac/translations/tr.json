@@ -205,6 +205,17 @@
               "overshoot_heat": "Isıtma için aynısı ve yalnızca ısıtma modunda: oda ayarınızın üzerinde sonlanıyorsa pozitif, altında kalıyorsa negatif."
             }
           },
+          "predictive_heating": {
+            "name": "Öngörülü aşım telafisi (deneysel)",
+            "data": {
+              "predictive_heating": "Öngörülü aşım telafisini etkinleştir",
+              "predictive_heating_max": "En yüksek öngörülü telafi"
+            },
+            "data_description": {
+              "predictive_heating": "Isıtma modunda oda hedefe yaklaşırken üniteye gönderilen oda sıcaklığını geçici olarak yükseltir. Sabit \"Isıtma aşımı\" ayarından bağımsızdır.",
+              "predictive_heating_max": "En yüksek ek düzeltme. Varsayılan 1,5 °C'dir."
+            }
+          },
           "setpoint_offsets": {
             "name": "Hedef sıcaklık sapmaları",
             "description": "Kart sizin ayarınızı göstermeye devam ederken cihaza gönderilen ayarı değiştirir. Bir kaynak kullanılıyorsa yukarıdaki aşım daha iyi bir ayardır; ikisi birlikte ayarlanırsa ikisi de uygulanır.",
@@ -395,6 +406,9 @@
       },
       "indoor_humidity": {
         "name": "Nem"
+      },
+      "predictive_compensation": {
+        "name": "Öngörülü telafi"
       },
       "setpoint_compensation": {
         "name": "Ayar noktası telafisi"
