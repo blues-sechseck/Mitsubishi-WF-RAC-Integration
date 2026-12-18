@@ -299,6 +299,8 @@ const STYLE = `
   .circuit text { font-size: 14px; fill: var(--primary-text-color); font-family: inherit; }
   .circuit .sub, .circuit .mark { fill: var(--secondary-text-color); }
   .circuit .sub { font-size: 12px; }
+  /* Current and target share one line in a 210px box. */
+  .circuit .temps { font-size: 12.5px; }
   .circuit text.lab { font-size: 11px; fill: var(--secondary-text-color); }
   .circuit .air { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .circuit .name { font-weight: 500; }
@@ -762,7 +764,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       blades.append(svgEl("path", { class: "stroke", d: "M0 0 V-11 M0 0 L9.5 5.5 M0 0 L-9.5 5.5" }));
       fan.append(blades);
       add(fan);
-      value(464, cy - 24, data.temps, "middle");
+      value(464, cy - 24, data.temps, "middle", "", { class: "temps" });
       value(464, cy + 36, data.fan, "middle", "", { class: "sub" });
 
       if (member.demand) chipAt(506, cy - 54, "demand", data.demandChip);
