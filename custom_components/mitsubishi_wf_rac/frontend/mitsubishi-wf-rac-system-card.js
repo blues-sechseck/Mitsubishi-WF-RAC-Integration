@@ -513,8 +513,10 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     return base + (this._model && this._model.title ? 1 : 0);
   }
 
+  // The height depends on the member count and the chosen view, so a fixed
+  // row count would let the content spill over the next card in a sections view.
   getGridOptions() {
-    return { columns: 12, min_columns: 6, rows: 4, min_rows: 3 };
+    return { columns: 12, min_columns: 6, rows: "auto" };
   }
 
   _update() {
