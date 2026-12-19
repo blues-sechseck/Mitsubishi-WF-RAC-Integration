@@ -205,6 +205,17 @@
               "overshoot_heat": "Lo stesso per il riscaldamento, e solo in modalità riscaldamento: positivo se la stanza finisce sopra la tua impostazione, negativo se si ferma sotto."
             }
           },
+          "predictive_heating": {
+            "name": "Compensazione predittiva del superamento (sperimentale)",
+            "data": {
+              "predictive_heating": "Attiva la compensazione predittiva del superamento",
+              "predictive_heating_max": "Compensazione predittiva massima"
+            },
+            "data_description": {
+              "predictive_heating": "In riscaldamento alza temporaneamente la temperatura ambiente inviata all'unità mentre la stanza si avvicina al setpoint. È separata dall'impostazione fissa «Superamento in riscaldamento».",
+              "predictive_heating_max": "Correzione aggiuntiva massima. Il valore predefinito è 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Scostamenti del setpoint",
             "description": "Modifica l'impostazione inviata all'unità mentre la scheda continua a mostrare la tua. Se è in uso una sorgente, il superamento qui sopra è la leva migliore; se imposti entrambi, valgono entrambi.",
@@ -395,6 +406,9 @@
       },
       "indoor_humidity": {
         "name": "Umidità"
+      },
+      "predictive_compensation": {
+        "name": "Compensazione predittiva"
       },
       "setpoint_compensation": {
         "name": "Compensazione del setpoint"

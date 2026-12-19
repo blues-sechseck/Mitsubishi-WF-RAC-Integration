@@ -205,6 +205,17 @@
               "overshoot_heat": "Tas pats apsildei, un tikai apsildes režīmā: pozitīvs, ja telpa nonāk virs jūsu iestatījuma, negatīvs, ja apstājas zem tā."
             }
           },
+          "predictive_heating": {
+            "name": "Paredzošā pārsnieguma kompensācija (eksperimentāla)",
+            "data": {
+              "predictive_heating": "Ieslēgt paredzošo pārsnieguma kompensāciju",
+              "predictive_heating_max": "Maksimālā paredzošā kompensācija"
+            },
+            "data_description": {
+              "predictive_heating": "Apsildes režīmā īslaicīgi palielina iekārtai sūtīto telpas temperatūru, kamēr telpa tuvojas uzstādītajai temperatūrai. Tā ir atsevišķa no fiksētā iestatījuma „Pārsniegums apsildē”.",
+              "predictive_heating_max": "Maksimālā papildu korekcija. Noklusējums ir 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Iestatījuma nobīdes",
             "description": "Mainiet ierīcei sūtāmo iestatījumu, kamēr kartīte turpina rādīt jūsējo. Ja tiek izmantots avots, labāks rīks ir iepriekš minētais pārsniegums, un, ja iestatāt abus, tiek piemēroti abi.",
@@ -395,6 +406,9 @@
       },
       "indoor_humidity": {
         "name": "Mitrums"
+      },
+      "predictive_compensation": {
+        "name": "Paredzošā kompensācija"
       },
       "setpoint_compensation": {
         "name": "Uzstādītās temperatūras korekcija"

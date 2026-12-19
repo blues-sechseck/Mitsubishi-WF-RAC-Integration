@@ -258,6 +258,17 @@
               "overshoot_heat": "Tas pat šildant: teigiamas, jei kambarys lieka virš jūsų nustatymo, neigiamas — jei žemiau."
             }
           },
+          "predictive_heating": {
+            "name": "Prognozuojama perviršio kompensacija (eksperimentinė)",
+            "data": {
+              "predictive_heating": "Įjungti prognozuojamą perviršio kompensaciją",
+              "predictive_heating_max": "Didžiausia prognozuojama kompensacija"
+            },
+            "data_description": {
+              "predictive_heating": "Šildymo režimu laikinai padidina į įrenginį siunčiamą kambario temperatūrą, kol kambarys artėja prie nustatytos temperatūros. Tai atskira nuo fiksuoto nustatymo „Perviršis šildant“.",
+              "predictive_heating_max": "Didžiausia papildoma korekcija. Numatytoji reikšmė – 1,5 °C."
+            }
+          },
           "setpoint_offsets": {
             "name": "Nustatytos temperatūros pataisos",
             "description": "Pakeičia kondicionieriui siunčiamą reikšmę, o kortelėje toliau rodoma jūsų nustatytoji. Naudojant šaltinį, geriau tinka viršuje esanti perviršio pataisa; nustačius abi, veikia abi.",
@@ -512,6 +523,9 @@
       },
       "indoor_humidity": {
         "name": "Drėgmė"
+      },
+      "predictive_compensation": {
+        "name": "Prognozuojama kompensacija"
       },
       "setpoint_compensation": {
         "name": "Nustatytos temperatūros korekcija"

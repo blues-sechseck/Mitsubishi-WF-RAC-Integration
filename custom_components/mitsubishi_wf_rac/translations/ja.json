@@ -258,6 +258,17 @@
               "overshoot_heat": "暖房でも同じです。室温が設定値を超えて落ち着くなら正の値、届かないなら負の値にします。"
             }
           },
+          "predictive_heating": {
+            "name": "予測オーバーシュート補正（試験的）",
+            "data": {
+              "predictive_heating": "予測オーバーシュート補正を有効にする",
+              "predictive_heating_max": "予測オーバーシュート補正の上限"
+            },
+            "data_description": {
+              "predictive_heating": "暖房運転で室温が設定温度に近づく間、本体に送る室温を一時的に高くします。固定の「暖房のオーバーシュート」設定とは別に働きます。",
+              "predictive_heating_max": "追加補正の上限です。既定値は 1.5 °C です。"
+            }
+          },
           "setpoint_offsets": {
             "name": "設定温度の補正",
             "description": "カードには設定した値を表示したまま、エアコンに送る値をずらします。取得元を使っている場合は上のオーバーシュート補正のほうが適しています。両方設定すると両方効きます。",
@@ -512,6 +523,9 @@
       },
       "indoor_humidity": {
         "name": "湿度"
+      },
+      "predictive_compensation": {
+        "name": "予測補正"
       },
       "setpoint_compensation": {
         "name": "設定温度の補正量"
