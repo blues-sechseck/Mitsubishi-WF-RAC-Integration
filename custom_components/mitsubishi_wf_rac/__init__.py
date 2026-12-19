@@ -86,8 +86,9 @@ PLATFORMS = [
 ]
 
 
-# A shared outdoor unit talks to no module: readings only, nothing to set.
-OUTDOOR_UNIT_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+# A shared outdoor unit talks to no module: readings, plus the button that
+# resets its own energy total. Nothing here is ever sent to a module.
+OUTDOOR_UNIT_PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 
 
 @dataclass
