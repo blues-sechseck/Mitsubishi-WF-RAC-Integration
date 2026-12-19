@@ -12,6 +12,14 @@ This is a Home Assistant integration for **Mitsubishi Heavy Industries** air con
 the WF-RAC WiFi module and the **"Smart M-Air"** app. It is an independent community project and is
 not affiliated with or endorsed by Mitsubishi Heavy Industries.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/main/docs/images/system-card-overview.png" alt="System card, overview" width="49%">
+  <img src="https://raw.githubusercontent.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/main/docs/images/system-card-circuit.png" alt="System card, refrigerant circuit" width="49%">
+</p>
+
+On a multi-split, the [system card](#system-card) shows the outdoor unit with its indoor units, and
+the refrigerant circuit with live readings. It comes with the integration and needs no extra setup.
+
 > **Not compatible with Mitsubishi Electric systems** (e.g. those using a MAC-577IF2-E interface) or
 > the MELCloud platform — those are a different manufacturer with a different app and protocol. If
 > your unit uses MELCloud, see Home Assistant's built-in
@@ -427,6 +435,28 @@ target. All but the last target the climate entity.
 | `set_home_leave_mode` | `temp_rule_cooling`, `temp_setting_cooling`, `air_flow_cooling`, `temp_rule_heating`, `temp_setting_heating`, `air_flow_heating` | Write new Home Leave Mode thresholds/airflow (only on supporting models). |
 | `set_external_temperature` | `temperature` (optional) | Provide a room temperature to the AC, replacing the one its own indoor sensor reads. Omit `temperature` or pass `null` to revert to the internal sensor. See below. |
 | `set_energy_total` | `value` | Targets the **Energy Usage Total sensor**, not the climate entity. Sets that total to a given figure in kWh — `0` to reset it, or a reading carried over from a meter you kept previously. Only the integration's own total; the unit's own counter cannot be written. |
+
+
+# System card
+
+The `mitsubishi-wf-rac-system-card` draws the outdoor unit with its indoor units below it. The outdoor
+unit shows its operating direction, compressor frequency, outdoor temperature and, when it is
+defrosting, a badge. Each indoor unit shows its mode and its current and target temperature. A pipe
+runs from the outdoor unit to every indoor unit: it moves while that indoor unit is calling for the
+compressor, is dashed amber while the unit waits for the outdoor unit, and is thin and grey while
+the unit is off. Tap a box to open its more-info dialog.
+
+The card loads by itself. You do not need to add a resource. Add it from the dashboard editor, or in YAML:
+
+```yaml
+type: custom:mitsubishi-wf-rac-system-card
+title: Heat pump
+outdoor_unit: 0123456789abcdef0123456789abcdef  # optional: device id of the outdoor unit
+```
+
+Without `outdoor_unit` the card uses the first outdoor unit it finds.
+
+A switch at the top of the card changes to the refrigerant circuit: the compressor, four-way valve and coils drawn with live readings, and the expansion valve (EEV) and indoor coil of every indoor unit. Set `view: circuit` to start there; the default is `overview`. The EEV and indoor coil sensors are disabled by default, so enable them on the indoor units to see those points.
 
 ## Indoor temperature override
 
