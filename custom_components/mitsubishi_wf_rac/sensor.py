@@ -114,6 +114,7 @@ async def async_setup_entry(
                 ),
                 OutdoorUnitTemperatureSensor(unit),
                 OutdoorUnitCoolHotSensor(unit),
+                OutdoorUnitEnergyTotalSensor(unit),
             ]
         )
         return
@@ -230,7 +231,7 @@ async def async_set_energy_total(entity: SensorEntity, call: ServiceCall) -> Non
     sensor of this integration fails with a readable message instead of an
     AttributeError - entity services apply to every entity of the platform.
     """
-    if not isinstance(entity, EnergyTotalSensor):
+    if not isinstance(entity, (EnergyTotalSensor, OutdoorUnitEnergyTotalSensor)):
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="entity_not_energy_total_sensor",
@@ -791,6 +792,170 @@ class OutdoorUnitCoolHotSensor(OutdoorUnitEntity, SensorEntity):
 
     def _update_state(self) -> None:
         self._attr_native_value = self._unit.cool_hot_judge()
+
+
+@dataclass
+class OutdoorEnergyTotalExtraStoredData(SensorExtraStoredData):
+    """Adds the raw reading and the member the total last counted from.
+
+    Without the member, a restart whose first poll finds another member
+    counting would treat that member's counter as a continuation and add a
+    spurious step.
+    """
+
+    last_raw: float | None = None
+    counting: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the stored data as a dict."""
+        return {
+            **super().as_dict(),
+            "last_raw": self.last_raw,
+            "counting": self.counting,
+        }
+
+    @classmethod
+    def from_dict(cls, restored: dict[str, Any]) -> Self | None:
+        """Restore the stored data from a dict."""
+        if (base := SensorExtraStoredData.from_dict(restored)) is None:
+            return None
+        return cls(
+            base.native_value,
+            base.native_unit_of_measurement,
+            restored.get("last_raw"),
+            restored.get("counting"),
+        )
+
+
+# HACS only: like EnergyTotalSensor, a settable accumulator that core's
+# utility_meter cannot replace. It lives on the outdoor unit instead of a head.
+class OutdoorUnitEnergyTotalSensor(OutdoorUnitEntity, RestoreSensor):
+    """Lifetime energy total for the outdoor unit, counted from a running member.
+
+    On a multi-split each indoor unit's Aircon.Electric reports the whole
+    outdoor unit (#441), but only while that indoor unit runs: it stands still
+    while the unit is off and drops to 0 when it is switched on. So the total
+    is not read through the outdoor unit's source, which is picked for the
+    operation-data codes and can be a member that is off. It adds the upward
+    steps of one running member's counter instead - the counting member - the
+    same arithmetic EnergyTotalSensor does for one indoor unit.
+
+    The counting member is kept as long as it runs, so two running members
+    never both count. When it stops or drops out, its last step is still added
+    and the next running member takes over from its current reading: the
+    energy before that was in the counter of the member that stopped. Members
+    are polled at their own times, so a hand-over can count up to one poll
+    interval twice or not at all. A drop of the counting member's reading is a
+    power-on and re-anchors without adding. While no member runs nothing is
+    counted, since no counter moves.
+
+    Restored across restarts, and settable for a reset or a carried-over meter.
+    """
+
+    _attr_translation_key = "energy_usage_total"
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, unit: OutdoorUnit) -> None:
+        """Initialize the sensor."""
+        self._total = 0.0
+        self._last_raw: float | None = None
+        # airco_id_lower of the member whose counter the total follows.
+        self._counting: str | None = None
+        self._attr_native_value = 0.0
+        super().__init__(unit, "energy-total")
+
+    @staticmethod
+    def _reading(device: Device) -> float | None:
+        """A member's per-run counter, or None while it has nothing to give."""
+        if not device.last_update_success or device.airco is None:
+            return None
+        return device.airco.Electric
+
+    @staticmethod
+    def _runs(device: Device) -> bool:
+        """Whether a member's counter is counting now."""
+        return (
+            device.last_update_success
+            and device.airco is not None
+            and bool(device.airco.Operation)
+        )
+
+    def _counting_member(self) -> Device | None:
+        for device in self._unit.loaded_members():
+            if device.airco_id_lower == self._counting:
+                return device
+        return None
+
+    @property
+    def extra_restore_state_data(self) -> OutdoorEnergyTotalExtraStoredData:
+        """Return the state data to restore after a restart."""
+        return OutdoorEnergyTotalExtraStoredData(
+            self._total,
+            self.native_unit_of_measurement,
+            self._last_raw,
+            self._counting,
+        )
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the total and listen for a reset, then follow the unit."""
+        await super().async_added_to_hass()
+        if (stored := await self.async_get_last_extra_data()) is not None:
+            restored = OutdoorEnergyTotalExtraStoredData.from_dict(stored.as_dict())
+            if restored is not None and isinstance(
+                restored.native_value, (int, float, str, Decimal)
+            ):
+                self._total = float(restored.native_value)
+                self._last_raw = restored.last_raw
+                self._counting = restored.counting
+                self._attr_native_value = round(self._total, 2)
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                f"{SIGNAL_SET_ENERGY_TOTAL}_{self._unit.entry.entry_id}",
+                self.async_set_total,
+            )
+        )
+        self._update_state()
+        self.async_write_ha_state()
+
+    def _update_state(self) -> None:
+        counting = self._counting_member()
+        if counting is not None:
+            self._add_step(self._reading(counting))
+            if self._runs(counting):
+                self._attr_native_value = round(self._total, 2)
+                return
+        # The counting member stopped or is gone: hand over to a running one,
+        # from its current reading. Kept as it is while none runs.
+        for device in self._unit.loaded_members():
+            if self._runs(device) and (raw := self._reading(device)) is not None:
+                self._counting = device.airco_id_lower
+                self._last_raw = raw
+                break
+        self._attr_native_value = round(self._total, 2)
+
+    def _add_step(self, raw: float | None) -> None:
+        """Add an upward step of the counting member; a drop only re-anchors."""
+        if raw is None:
+            return
+        if self._last_raw is not None and raw > self._last_raw:
+            self._total += raw - self._last_raw
+        self._last_raw = raw
+
+    async def async_set_total(self, value: float) -> None:
+        """Set the accumulated total, resetting it or carrying one over.
+
+        Re-anchors last_raw on the counting member so the next poll does not
+        re-add the delta that led up to the change.
+        """
+        self._total = float(value)
+        counting = self._counting_member()
+        self._last_raw = self._reading(counting) if counting is not None else None
+        self._attr_native_value = round(self._total, 2)
+        self.async_write_ha_state()
 
 
 class ResearchDataSensor(WfRacEntity, SensorEntity):
