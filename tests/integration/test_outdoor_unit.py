@@ -832,6 +832,25 @@ async def test_outdoor_unit_flow_creates_an_entry(
     assert not WfRacConfigFlow.async_supports_options_flow(result["result"])
 
 
+async def test_outdoor_unit_name_is_suggested_in_the_users_language(
+    hass: HomeAssistant,
+):
+    """The suggestion ends up in the device name and its entity ids."""
+    _module_entry(hass, "Bedroom")
+    hass.config.language = "de"
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "outdoor_unit"}
+    )
+
+    name = next(key for key in result["data_schema"].schema if key == "name")
+    assert name.description == {"suggested_value": "Außengerät"}
+    assert name.default() == "Außengerät"
+
+
 async def test_a_single_split_can_have_an_outdoor_unit(
     hass: HomeAssistant, bypass_entry_setup
 ):

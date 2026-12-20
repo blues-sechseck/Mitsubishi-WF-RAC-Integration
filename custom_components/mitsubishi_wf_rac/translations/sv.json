@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "Förslaget är inaktuellt: inomhusenheterna har ändrats eller hör redan till en utomhusenhet."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Utomhusenhet"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "För många konton registrerade på {device_name}",

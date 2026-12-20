@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "Šis piedāvājums ir novecojis: iekštelpu bloki ir mainījušies vai jau pieder kādam āra blokam."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Āra bloks"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "Ierīcē {device_name} reģistrēts pārāk daudz kontu",

@@ -109,6 +109,11 @@
       }
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Buitenunit"
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "Kon de airco op {device} niet bereiken."

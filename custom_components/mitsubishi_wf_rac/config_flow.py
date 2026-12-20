@@ -32,6 +32,7 @@ from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+from homeassistant.helpers.translation import async_get_translations
 
 from .account_slots import result_code
 from .const import (
@@ -433,6 +434,20 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # user_input altogether, and the schema default keeps it present.
         return which(name, description=description, default=default)
 
+    async def _outdoor_unit_default_name(self) -> str:
+        """Suggested outdoor-unit name in the user's language.
+
+        The entry title becomes the device name, and entity ids are derived
+        from it once, so an English default would stay in a non-English
+        setup's entity ids for good.
+        """
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language, "device", {DOMAIN}
+        )
+        return translations.get(
+            f"component.{DOMAIN}.device.outdoor_unit.name", "Outdoor unit"
+        )
+
     async def async_step_discovery_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -565,7 +580,9 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="outdoor_unit",
             data_schema=vol.Schema(  # type: ignore[arg-type]
                 {
-                    field(CONF_NAME, vol.Required, "Outdoor unit"): cv.string,
+                    field(
+                        CONF_NAME, vol.Required, await self._outdoor_unit_default_name()
+                    ): cv.string,
                     field(CONF_MEMBERS, vol.Required): self._members_selector(options),
                 }
             ),
@@ -664,7 +681,11 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="discovery_outdoor_unit",
             data_schema=vol.Schema(  # type: ignore[arg-type]
-                {field(CONF_NAME, vol.Required, "Outdoor unit"): cv.string}
+                {
+                    field(
+                        CONF_NAME, vol.Required, await self._outdoor_unit_default_name()
+                    ): cv.string
+                }
             ),
             description_placeholders={
                 "members": ", ".join(sorted(member.title for member in members))

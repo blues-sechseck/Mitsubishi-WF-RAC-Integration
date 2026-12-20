@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "Questa proposta non è più valida: le unità interne sono cambiate o appartengono già a un'unità esterna."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Unità esterna"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "Troppi account registrati su {device_name}",

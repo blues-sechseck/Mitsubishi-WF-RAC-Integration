@@ -109,6 +109,11 @@
       }
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Išorinis blokas"
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "Nepavyko pasiekti kondicionieriaus adresu {device}."

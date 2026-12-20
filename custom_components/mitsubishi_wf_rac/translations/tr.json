@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "Bu öneri güncel değil: iç üniteler değişti ya da zaten bir dış üniteye bağlı."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Dış ünite"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "{device_name} üzerinde çok fazla hesap kayıtlı",
