@@ -109,6 +109,11 @@
       }
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Außengerät"
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "Die Klimaanlage unter {device} war nicht erreichbar."

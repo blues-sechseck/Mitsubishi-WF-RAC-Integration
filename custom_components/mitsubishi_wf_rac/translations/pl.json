@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "Ta propozycja jest nieaktualna: jednostki wewnętrzne się zmieniły lub już należą do jednostki zewnętrznej."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Jednostka zewnętrzna"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "Zbyt wiele kont zarejestrowanych w urządzeniu {device_name}",

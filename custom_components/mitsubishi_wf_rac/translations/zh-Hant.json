@@ -109,6 +109,11 @@
       }
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "室外機"
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "無法連接到位於 {device} 的空調。"

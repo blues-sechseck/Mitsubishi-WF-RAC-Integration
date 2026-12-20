@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "This offer is out of date: the indoor units changed or already belong to an outdoor unit."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Outdoor unit"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "Too many accounts registered on {device_name}",

@@ -109,6 +109,11 @@
       }
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "室外機"
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "{device} のエアコンに到達できませんでした。"

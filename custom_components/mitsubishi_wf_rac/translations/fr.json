@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "Cette proposition n'est plus d'actualité : les unités intérieures ont changé ou appartiennent déjà à une unité extérieure."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Unité extérieure"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "Trop de comptes enregistrés sur {device_name}",

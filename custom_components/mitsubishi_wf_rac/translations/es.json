@@ -109,6 +109,11 @@
       "outdoor_offer_outdated": "Esta propuesta ha caducado: las unidades interiores han cambiado o ya pertenecen a una unidad exterior."
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "Unidad exterior"
+    }
+  },
   "issues": {
     "too_many_devices": {
       "title": "Demasiadas cuentas registradas en {device_name}",

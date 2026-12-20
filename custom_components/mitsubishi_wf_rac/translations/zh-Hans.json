@@ -109,6 +109,11 @@
       }
     }
   },
+  "device": {
+    "outdoor_unit": {
+      "name": "室外机"
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "无法连接到位于 {device} 的空调。"
