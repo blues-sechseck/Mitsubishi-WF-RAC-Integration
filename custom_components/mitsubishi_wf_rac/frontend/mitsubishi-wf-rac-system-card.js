@@ -622,13 +622,17 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     const rowY = (i) => TOP + 68 + i * ROW;
     const gasY = (i) => rowY(i) - 22;
     const liqY = (i) => rowY(i) + 22;
-    // The outdoor box keeps the size its parts need; more indoor units only
-    // lengthen the manifold lines outside it.
-    const BOX_BOTTOM = 285;
+    // A multi-split outdoor unit has a gas and a liquid line of its own for
+    // each indoor unit, each room's EEV sitting at its port. The headers that
+    // feed these lines are inside the outdoor unit, so its box grows with the
+    // number of indoor units.
     const LIQUID_OUT = 270;
+    const BOX_RIGHT = 292;
+    const BOX_BOTTOM = Math.max(285, liqY(count - 1) + 16);
     const height = Math.max(BOX_BOTTOM + 4, TOP + count * ROW);
-    const GAS_X = 250;
-    const LIQ_X = 264;
+    const GAS_X = 240;
+    const LIQ_X = 254;
+    const EEV_X = 273;
     const IN_X = 326;
     const heating = outdoor.direction === "heating";
     const cooling = outdoor.direction === "cooling";
@@ -689,16 +693,32 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       for (let i = 1; i < 8; i += 1) d += ` L${cx + (i % 2 ? -7 : 7)} ${top + step * i}`;
       add(svgEl("path", { class: `coil ${kind}`, d: `${d} L${cx} ${bottom}` }));
     };
+    // A header feeds one branch per indoor unit from feedY. A stretch of it
+    // only carries refrigerant while a branch beyond it is being served.
+    const header = (x, feedY, branches, kind, reverse) => {
+      const sides = [
+        branches.filter((b) => b.y < feedY).sort((a, b) => b.y - a.y),
+        branches.filter((b) => b.y > feedY).sort((a, b) => a.y - b.y),
+      ];
+      for (const side of sides) {
+        let from = feedY;
+        side.forEach((branch, k) => {
+          const served = side.slice(k).some((b) => b.mode === "run");
+          pipe([[x, from], [x, branch.y]], kind, served ? "run" : running ? "dim" : "idle", reverse);
+          from = branch.y;
+        });
+      }
+    };
     const shorten = (name) => (name.length > 16 ? `${name.slice(0, 15)}…` : name);
 
     // Outdoor unit.
     const COIL_X = 36;
     const VALVE_X = 148;
-    add(svgEl("rect", { class: "unit", x: 4, y: 4, width: 232, height: BOX_BOTTOM - 4, rx: 10 }));
+    add(svgEl("rect", { class: "unit", x: 4, y: 4, width: BOX_RIGHT - 4, height: BOX_BOTTOM - 4, rx: 10 }));
     const title = text(12, 18, shorten(outdoor.name), { class: "name" });
     title.append(svgEl("title", {}, outdoor.name));
     add(title);
-    if (outdoor.defrost) chipAt(222, 16, "defrost", circuit.outdoor.defrost);
+    if (outdoor.defrost) chipAt(BOX_RIGHT - 14, 16, "defrost", circuit.outdoor.defrost);
 
     // Lines first, so the parts sit on top of them.
     const portC = VALVE_X - 8;
@@ -708,11 +728,9 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     pipe([[portC, 41], [portC, 24], [COIL_X, 24], [COIL_X, 40]], roles.C, state, heating);
     pipe([[portE, 41], [portE, 24], [GAS_X, 24]], roles.E, state, cooling);
     pipe([[COIL_X, 130], [COIL_X, LIQUID_OUT], [LIQ_X, LIQUID_OUT]], roles.L, state, heating);
-    pipe([[GAS_X, 24], [GAS_X, gasY(count - 1)]], roles.E, state, cooling);
-    pipe([[LIQ_X, LIQUID_OUT], [LIQ_X, liqY(0)]], roles.L, state, heating);
-    if (liqY(count - 1) > LIQUID_OUT) {
-      pipe([[LIQ_X, LIQUID_OUT], [LIQ_X, liqY(count - 1)]], roles.L, state, heating);
-    }
+    const memberMode = (member) => (member.waiting ? "wait" : running ? (member.demand ? "run" : "dim") : "idle");
+    header(GAS_X, 24, members.map((m, i) => ({ y: gasY(i), mode: memberMode(m) })), roles.E, cooling);
+    header(LIQ_X, LIQUID_OUT, members.map((m, i) => ({ y: liqY(i), mode: memberMode(m) })), roles.L, heating);
 
     coil(COIL_X, 40, 130, heating ? "cold" : cooling ? "hot" : "neutral");
     // Air arrows on the outside of the coil.
@@ -740,7 +758,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     members.forEach((member, i) => {
       const cy = rowY(i);
       const data = circuit.members[i];
-      const mode = member.waiting ? "wait" : running ? (member.demand ? "run" : "dim") : "idle";
+      const mode = memberMode(member);
       const serving = member.demand && !member.off;
       add(svgEl("rect", { class: `unit${serving ? ` serving ${outdoor.direction}` : ""}${member.off ? " off" : ""}`, x: 308, y: cy - 68, width: 210, height: 136, rx: 10 }));
       const name = text(316, cy - 52, shorten(member.label), { class: "name" });
@@ -749,8 +767,9 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
 
       pipe([[GAS_X, gasY(i)], [IN_X, gasY(i)]], roles.E, mode, cooling);
       pipe([[LIQ_X, liqY(i)], [IN_X, liqY(i)]], roles.L, mode, heating);
-      coil(IN_X, cy - 30, cy + 30, heating ? "hot" : cooling ? "cold" : "neutral");
-      const ex = 288;
+      // The coil runs from the gas line's end to the liquid line's end.
+      coil(IN_X, gasY(i), liqY(i), heating ? "hot" : cooling ? "cold" : "neutral");
+      const ex = EEV_X;
       add(svgEl("polygon", { class: "part", points: `${ex},${liqY(i) - 9} ${ex + 9},${liqY(i)} ${ex},${liqY(i) + 9} ${ex - 9},${liqY(i)}` }));
       value(ex, liqY(i) - 14, data.eev, "middle", t.eev);
 
