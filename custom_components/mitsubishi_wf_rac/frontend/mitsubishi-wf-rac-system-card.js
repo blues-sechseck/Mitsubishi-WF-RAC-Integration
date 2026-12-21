@@ -167,6 +167,7 @@ function buildCircuit(hass, entities, outdoorId, model, known) {
   const cooling = model.outdoor.direction === "cooling";
   const circuit = {
     running: (numeric(hass, known.frequency) || 0) > 0,
+    hz: numeric(hass, known.frequency) || 0,
     outdoor: {
       frequency: valueOf(hass, known.frequency),
       current: valueOf(hass, known.current),
@@ -182,6 +183,10 @@ function buildCircuit(hass, entities, outdoorId, model, known) {
     const position = id("sensor", "eev_position", deviceId);
     const pulses = id("sensor", "eev_pulses", deviceId);
     const eev = position && usable(hass.states[position]) ? position : pulses || position;
+    // Position is in percent; raw pulses are taken against the usual full
+    // stroke of 500.
+    const raw = numeric(hass, eev);
+    const opening = raw === null ? null : eev === position ? raw / 100 : raw / 500;
     const coilId = id("sensor", "indoor_coil_temp", deviceId);
     const outletId = id("sensor", "indoor_coil_outlet_temp", deviceId);
     const coilTemp = numeric(hass, coilId);
@@ -192,6 +197,7 @@ function buildCircuit(hass, entities, outdoorId, model, known) {
         : null;
     circuit.members.push({
       eev: valueOf(hass, eev),
+      eevLevel: opening !== null ? Math.round(Math.min(Math.max(opening, 0), 1) * 50) / 50 : null,
       coil: valueOf(hass, coilId),
       outlet: valueOf(hass, outletId),
       superheat,
@@ -311,16 +317,32 @@ const STYLE = `
   .circuit .unit.serving.heating { stroke: var(--heat); }
   .circuit .unit.serving.cooling { stroke: var(--cool); }
   .circuit .part { fill: var(--ha-card-background, var(--card-background-color, #fff)); stroke: var(--primary-text-color); stroke-width: 1.5; }
-  .circuit .p, .circuit .coil { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .circuit .vline, .circuit .coil { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .circuit .coil { stroke-width: 2.5; }
-  .circuit .hot { stroke: var(--heat); }
-  .circuit .cold { stroke: var(--cool); }
-  .circuit .liq { stroke: var(--liquid); }
-  .circuit .neutral { stroke: var(--grey); }
-  .circuit .p.run { stroke-dasharray: 7 5; animation: cflow 0.7s linear infinite; }
-  .circuit .p.dim { opacity: .35; }
-  .circuit .p.wait { stroke: var(--amber); stroke-dasharray: 5 5; }
-  @keyframes cflow { to { stroke-dashoffset: -12; } }
+  .circuit .hot { stroke: var(--heat); color: var(--heat); }
+  .circuit .cold { stroke: var(--cool); color: var(--cool); }
+  .circuit .liq { stroke: var(--liquid); color: var(--liquid); }
+  .circuit .neutral { stroke: var(--grey); color: var(--grey); }
+  /* A pipe is a dark rim with its colour inside, drawn in layers so that
+     joints merge; refrigerant moves along it as beads. */
+  .circuit .rim, .circuit .core, .circuit .dots, .circuit .gap {
+    fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity .5s, stroke .5s;
+  }
+  .circuit .rim { stroke: color-mix(in srgb, currentColor 55%, #000); stroke-width: 6; }
+  .circuit .core { stroke: currentColor; stroke-width: 3.2; }
+  .circuit .gap { stroke: var(--ha-card-background, var(--card-background-color, #fff)); stroke-width: 10; stroke-linecap: butt; }
+  .circuit .dots { stroke: color-mix(in srgb, currentColor 25%, #fff); stroke-width: 3.2; stroke-dasharray: 0 11; opacity: 0; }
+  .circuit .dots.run { opacity: 1; animation: cflow var(--flow-dur, .8s) linear infinite; }
+  .circuit .dim { opacity: .35; }
+  .circuit .dots:not(.run) { opacity: 0; }
+  .circuit .core.wait { stroke: var(--amber); stroke-dasharray: 5 5; }
+  .circuit .rim.wait { stroke: color-mix(in srgb, var(--amber) 55%, #000); }
+  @keyframes cflow { from { stroke-dashoffset: var(--o, 0px); } to { stroke-dashoffset: calc(var(--o, 0px) - 11px); } }
+  .circuit .eevfill { fill: var(--liquid); stroke: none; }
+  .circuit .outline { fill: none; stroke: var(--primary-text-color); stroke-width: 1.5; }
+  .circuit .piston { fill: color-mix(in srgb, var(--primary-text-color) 15%, transparent); stroke: var(--primary-text-color); stroke-width: 1.5; }
+  .circuit .rotor .cam { transform-origin: 0 0; }
+  .circuit .rotor.spin .cam { animation: spin var(--rotor-dur, 1.5s) linear infinite; }
   .circuit .cchip { cursor: pointer; }
   .circuit .cchip circle { fill: var(--secondary-background-color, rgba(127,127,127,.25)); }
   .circuit .cchip.demand circle { fill: color-mix(in srgb, var(--heat) 45%, transparent); }
@@ -333,7 +355,8 @@ const STYLE = `
   .circuit .blades { transform-origin: 0 0; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) {
-    .circuit .p.run, .circuit .fan.spin .blades { animation: none; }
+    .circuit .dots.run, .circuit .fan.spin .blades, .circuit .rotor.spin .cam { animation: none; }
+    .circuit .rim, .circuit .core, .circuit .dots { transition: none; }
   }
   .title { font-size: 1.2em; font-weight: 500; padding-bottom: 12px; color: var(--primary-text-color); }
   .empty { color: var(--secondary-text-color); padding: 8px 0; }
@@ -434,6 +457,85 @@ function svgEl(tag, attrs, content) {
   return node;
 }
 
+// Brings `current` in line with `next` in place. Replacing the nodes would
+// restart every animation on each update and leave no state to transition
+// from; where the structure differs, the subtree is replaced after all.
+function morph(current, next) {
+  if (current.nodeType !== next.nodeType || current.nodeName !== next.nodeName) {
+    current.replaceWith(next);
+    return;
+  }
+  if (current.nodeType === Node.TEXT_NODE) {
+    if (current.data !== next.data) current.data = next.data;
+    return;
+  }
+  for (const { name } of [...current.attributes]) {
+    if (!next.hasAttribute(name)) current.removeAttribute(name);
+  }
+  for (const { name, value } of [...next.attributes]) {
+    if (current.getAttribute(name) !== value) current.setAttribute(name, value);
+  }
+  const children = [...next.childNodes];
+  if (current.childNodes.length !== children.length) {
+    current.replaceChildren(...children);
+    return;
+  }
+  children.forEach((child, index) => morph(current.childNodes[index], child));
+}
+
+// A polyline whose right-angle corners are drawn as arcs.
+function roundedPath(points, radius) {
+  let d = `M${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [px, py] = points[i - 1];
+    const [cx, cy] = points[i];
+    const [nx, ny] = points[i + 1];
+    const into = Math.hypot(cx - px, cy - py);
+    const out = Math.hypot(nx - cx, ny - cy);
+    const turn = (cx - px) * (ny - cy) - (cy - py) * (nx - cx);
+    const r = Math.min(radius, into / 2, out / 2);
+    if (!turn || !r) {
+      d += ` L${cx} ${cy}`;
+      continue;
+    }
+    const ax = cx - ((cx - px) / into) * r;
+    const ay = cy - ((cy - py) / into) * r;
+    const bx = cx + ((nx - cx) / out) * r;
+    const by = cy + ((ny - cy) / out) * r;
+    d += ` L${ax} ${ay} A${r} ${r} 0 0 ${turn > 0 ? 1 : 0} ${bx} ${by}`;
+  }
+  const [lx, ly] = points[points.length - 1];
+  return `${d} L${lx} ${ly}`;
+}
+
+// The radius roundedPath gives the corner at points[i].
+function cornerRadius(points, i, radius) {
+  if (i <= 0 || i >= points.length - 1) return 0;
+  const [px, py] = points[i - 1];
+  const [cx, cy] = points[i];
+  const [nx, ny] = points[i + 1];
+  if (!((cx - px) * (ny - cy) - (cy - py) * (nx - cx))) return 0;
+  return Math.min(radius, Math.hypot(cx - px, cy - py) / 2, Math.hypot(nx - cx, ny - cy) / 2);
+}
+
+// Length along roundedPath(points, radius) up to a point on one of its
+// straight stretches, so a piece drawn on top can carry its beads in step.
+function lengthTo(points, radius, x, y) {
+  let length = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const [px, py] = points[i - 1];
+    const [cx, cy] = points[i];
+    const before = cornerRadius(points, i - 1, radius);
+    if (Math.min(px, cx) <= x && x <= Math.max(px, cx) && Math.min(py, cy) <= y && y <= Math.max(py, cy)) {
+      return length + Math.hypot(x - px, y - py) - before;
+    }
+    const after = cornerRadius(points, i, radius);
+    // Each corner trades 2r of straight line for a quarter circle.
+    length += Math.hypot(cx - px, cy - py) - before - after + (after * Math.PI) / 2;
+  }
+  return length;
+}
+
 function icon(name) {
   return el("ha-icon", { icon: name });
 }
@@ -455,6 +557,19 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    // One listener for the whole card: nodes are updated in place, so a
+    // listener on one could outlive the entity it was made for.
+    this.shadowRoot.addEventListener("click", (ev) => {
+      const target = ev.target.closest && ev.target.closest("[data-entity], [data-view]");
+      if (!target) return;
+      if (target.dataset.view) {
+        this._view = target.dataset.view;
+        this._signature = "";
+        this._update();
+      } else {
+        this._moreInfo(target.dataset.entity);
+      }
+    });
     this._config = {};
     this._signature = "";
   }
@@ -547,20 +662,16 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       card.append(this._switch(model));
       card.append(model.view === "circuit" ? this._circuit(model) : this._system(model));
     }
-    this.shadowRoot.replaceChildren(el("style", { text: STYLE }), card);
+    const current = this.shadowRoot.lastElementChild;
+    if (current && current.nodeName === card.nodeName) morph(current, card);
+    else this.shadowRoot.replaceChildren(el("style", { text: STYLE }), card);
   }
 
   _switch(model) {
     const t = strings(this._hass);
     const group = el("div", { class: "switch", role: "group" });
     for (const [view, label] of [["overview", t.overview], ["circuit", t.circuit]]) {
-      const button = el("button", { type: "button", text: label, "aria-pressed": String(model.view === view) });
-      button.addEventListener("click", () => {
-        this._view = view;
-        this._signature = "";
-        this._update();
-      });
-      group.append(button);
+      group.append(el("button", { type: "button", text: label, "aria-pressed": String(model.view === view), "data-view": view }));
     }
     return group;
   }
@@ -577,7 +688,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     if (outdoor.current) values.append(el("span", { title: outdoor.currentLabel, text: outdoor.current }));
     const box = el(
       "button",
-      { class: "box outdoor", type: "button" },
+      { class: "box outdoor", type: "button", "data-entity": outdoor.moreInfo },
       el("div", { class: "head" }, icon(directionIcon), el("span", { text: outdoor.name })),
       el("div", { class: "sub", text: outdoor.directionText }),
       values
@@ -585,7 +696,6 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     if (outdoor.defrost) {
       box.append(el("div", { class: "badges" }, chip("defrost", "mdi:snowflake-melt", outdoor.defrostLabel)));
     }
-    box.addEventListener("click", () => this._moreInfo(outdoor.moreInfo));
     system.append(box);
 
     const count = members.length;
@@ -650,18 +760,53 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       L: heating || cooling ? "liq" : "neutral",
     };
 
+    // The beads run faster the harder the compressor works, the rotor too.
+    const hz = circuit.hz;
+    const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+    const flowDur = hz > 0 ? clamp(24 / hz, 0.25, 1.5).toFixed(2) : "1.50";
+    const rotorDur = hz > 0 ? clamp(40 / hz, 0.4, 3).toFixed(2) : "3.00";
     const svg = svgEl("svg", {
       class: `circuit ${outdoor.direction}`,
       viewBox: `0 0 520 ${height}`,
       role: "img",
+      style: `--flow-dur: ${flowDur}s; --rotor-dur: ${rotorDur}s`,
     });
     const add = (node) => {
       svg.append(node);
       return node;
     };
-    const pipe = (points, kind, mode, reverse) => {
+    // Pipes go into layers below every part: all rims, then all colours, so
+    // joints merge, then the beads, then the bridges where one line crosses
+    // another.
+    const layers = {};
+    for (const name of ["rims", "cores", "beads", "bridges"]) layers[name] = add(svgEl("g", {}));
+    const BEND = 8;
+    const strokes = (group, d, kind, mode, offset) => {
+      group.append(svgEl("path", { class: `rim ${kind} ${mode}`, d }));
+      group.append(svgEl("path", { class: `core ${kind} ${mode}`, d }));
+      const beads = svgEl("path", { class: `dots ${kind} ${mode}`, d });
+      if (offset) beads.setAttribute("style", `--o: ${offset.toFixed(1)}px`);
+      return beads;
+    };
+    // `bridges` are points on a horizontal stretch where it passes over a
+    // vertical line.
+    const pipe = (points, kind, mode, reverse, bridges) => {
       const pts = reverse ? [...points].reverse() : points;
-      add(svgEl("path", { class: `p ${kind} ${mode}`, d: "M" + pts.map((p) => p.join(" ")).join(" L") }));
+      const d = roundedPath(pts, BEND);
+      layers.rims.append(svgEl("path", { class: `rim ${kind} ${mode}`, d }));
+      layers.cores.append(svgEl("path", { class: `core ${kind} ${mode}`, d }));
+      layers.beads.append(svgEl("path", { class: `dots ${kind} ${mode}`, d }));
+      for (const [x, y] of bridges || []) {
+        const index = pts.findIndex((p, i) => i > 0 && p[1] === y && pts[i - 1][1] === y && Math.min(p[0], pts[i - 1][0]) <= x && x <= Math.max(p[0], pts[i - 1][0]));
+        if (index < 0) continue;
+        const sign = Math.sign(pts[index][0] - pts[index - 1][0]);
+        const from = [x - 8 * sign, y];
+        const piece = `M${from[0]} ${y} L${x + 8 * sign} ${y}`;
+        const group = svgEl("g", {});
+        group.append(svgEl("path", { class: "gap", d: piece }));
+        group.append(strokes(group, piece, kind, mode, lengthTo(pts, BEND, from[0], y) % 11));
+        layers.bridges.append(group);
+      }
     };
     const text = (x, y, content, extra) => svgEl("text", { x, y, ...(extra || {}) }, content);
     // A reading with its name above it; tapping opens the entity behind it.
@@ -671,7 +816,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       const common = { "text-anchor": anchor || "start" };
       if (label) group.append(text(x, y - 14, label, { ...common, class: "lab" }));
       group.append(text(x, y, v.t, { ...common, ...(extra || {}) }));
-      if (v.id) group.addEventListener("click", () => this._moreInfo(v.id));
+      if (v.id) group.setAttribute("data-entity", v.id);
       add(group);
     };
     const chipAt = (x, y, kind, v) => {
@@ -684,7 +829,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       } else {
         group.append(svgEl("path", { class: "stroke", d: "M0 -5 V5 M-4.3 -2.5 L4.3 2.5 M-4.3 2.5 L4.3 -2.5" }));
       }
-      if (v.id) group.addEventListener("click", () => this._moreInfo(v.id));
+      if (v.id) group.setAttribute("data-entity", v.id);
       add(group);
     };
     const coil = (cx, top, bottom, kind) => {
@@ -727,7 +872,10 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     pipe([[portC, 71], [portC, 187 - 20]], roles.S, state, false);
     pipe([[portC, 41], [portC, 24], [COIL_X, 24], [COIL_X, 40]], roles.C, state, heating);
     pipe([[portE, 41], [portE, 24], [GAS_X, 24]], roles.E, state, cooling);
-    pipe([[COIL_X, 130], [COIL_X, LIQUID_OUT], [LIQ_X, LIQUID_OUT]], roles.L, state, heating);
+    // The liquid line from the outdoor coil passes over the gas header if
+    // that reaches down past it.
+    const overGas = gasY(count - 1) > LIQUID_OUT ? [[GAS_X, LIQUID_OUT]] : [];
+    pipe([[COIL_X, 130], [COIL_X, LIQUID_OUT], [LIQ_X, LIQUID_OUT]], roles.L, state, heating, overGas);
     const memberMode = (member) => (member.waiting ? "wait" : running ? (member.demand ? "run" : "dim") : "idle");
     header(GAS_X, 24, members.map((m, i) => ({ y: gasY(i), mode: memberMode(m) })), roles.E, cooling);
     header(LIQ_X, LIQUID_OUT, members.map((m, i) => ({ y: liqY(i), mode: memberMode(m) })), roles.L, heating);
@@ -738,15 +886,19 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     // Valve: the inner lines show which way it is switched.
     add(svgEl("rect", { class: "part", x: VALVE_X - 15, y: 41, width: 30, height: 30, rx: 3 }));
     if (cooling) {
-      add(svgEl("path", { class: `p ${roles.D} idle`, d: `M${portE} 71 L${portC} 41` }));
-      add(svgEl("path", { class: `p ${roles.S} idle`, d: `M${portC} 71 L${portE} 41` }));
+      add(svgEl("path", { class: `vline ${roles.D} idle`, d: `M${portE} 71 L${portC} 41` }));
+      add(svgEl("path", { class: `vline ${roles.S} idle`, d: `M${portC} 71 L${portE} 41` }));
     } else if (heating) {
-      add(svgEl("path", { class: `p ${roles.D} idle`, d: `M${portE} 71 V41` }));
-      add(svgEl("path", { class: `p ${roles.S} idle`, d: `M${portC} 71 V41` }));
+      add(svgEl("path", { class: `vline ${roles.D} idle`, d: `M${portE} 71 V41` }));
+      add(svgEl("path", { class: `vline ${roles.S} idle`, d: `M${portC} 71 V41` }));
     }
     add(text(VALVE_X + 24, 60, t.valve, { class: "lab" }));
-    add(svgEl("circle", { class: "part", cx: VALVE_X, cy: 185, r: 20 }));
-    add(text(VALVE_X, 190, "M", { "text-anchor": "middle", class: "mark" }));
+    // A rolling-piston compressor: the piston circles the shaft.
+    const rotor = add(svgEl("g", { class: `rotor${running ? " spin" : ""}`, transform: `translate(${VALVE_X} 185)` }));
+    rotor.append(svgEl("circle", { class: "part", r: 20 }));
+    const cam = svgEl("g", { class: "cam" });
+    cam.append(svgEl("circle", { class: "piston", cx: 5, r: 11 }), svgEl("circle", { class: "stroke", r: 1.5 }));
+    rotor.append(cam);
 
     value(VALVE_X + 16, 124, circuit.outdoor.hotGas, "start", t.hotGas);
     value(COIL_X + 14, 90, circuit.outdoor.coil, "start", t.coil);
@@ -765,12 +917,25 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       name.append(svgEl("title", {}, member.name));
       add(name);
 
-      pipe([[GAS_X, gasY(i)], [IN_X, gasY(i)]], roles.E, mode, cooling);
+      // A gas line passes over the liquid header where that runs past it.
+      const liquidSpan = [Math.min(liqY(0), LIQUID_OUT), Math.max(liqY(count - 1), LIQUID_OUT)];
+      const overLiquid = gasY(i) > liquidSpan[0] && gasY(i) < liquidSpan[1] ? [[LIQ_X, gasY(i)]] : [];
+      pipe([[GAS_X, gasY(i)], [IN_X, gasY(i)]], roles.E, mode, cooling, overLiquid);
       pipe([[LIQ_X, liqY(i)], [IN_X, liqY(i)]], roles.L, mode, heating);
       // The coil runs from the gas line's end to the liquid line's end.
       coil(IN_X, gasY(i), liqY(i), heating ? "hot" : cooling ? "cold" : "neutral");
       const ex = EEV_X;
-      add(svgEl("polygon", { class: "part", points: `${ex},${liqY(i) - 9} ${ex + 9},${liqY(i)} ${ex},${liqY(i) + 9} ${ex - 9},${liqY(i)}` }));
+      const ey = liqY(i);
+      const diamond = `${ex},${ey - 9} ${ex + 9},${ey} ${ex},${ey + 9} ${ex - 9},${ey}`;
+      add(svgEl("polygon", { class: "part", points: diamond }));
+      // Filled from the bottom as far as the valve is open.
+      if (data.eevLevel) {
+        const top = ey + 9 - 18 * data.eevLevel;
+        const half = 9 - Math.abs(top - ey);
+        const corners = top < ey ? ` ${ex + 9},${ey} ${ex},${ey + 9} ${ex - 9},${ey}` : ` ${ex},${ey + 9}`;
+        add(svgEl("polygon", { class: "eevfill", points: `${ex - half},${top} ${ex + half},${top}${corners}` }));
+      }
+      add(svgEl("polygon", { class: "outline", points: diamond }));
       value(ex, liqY(i) - 14, data.eev, "middle", t.eev);
 
       value(IN_X + 14, cy - 14, data.outlet, "start", t.outlet);
@@ -796,7 +961,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     const serving = member.demand && !member.off;
     const unit = el(
       "button",
-      { class: `box${serving ? " serving" : ""}${member.off ? " off" : ""}`, type: "button", title: member.name },
+      { class: `box${serving ? " serving" : ""}${member.off ? " off" : ""}`, type: "button", title: member.name, "data-entity": member.climate },
       el("div", { class: "name", text: member.label }),
       el("div", { class: "sub", text: member.mode }),
       el("div", { class: "temps" }, el("span", { text: member.current }), el("span", { text: `→ ${member.target}` }))
@@ -805,7 +970,6 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     if (member.demand) chips.append(chip("demand", "mdi:flash", member.demandLabel));
     if (member.waiting) chips.append(chip("waiting", "mdi:timer-sand", member.waitingLabel));
     if (chips.childElementCount) unit.append(chips);
-    unit.addEventListener("click", () => this._moreInfo(member.climate));
     return unit;
   }
 
