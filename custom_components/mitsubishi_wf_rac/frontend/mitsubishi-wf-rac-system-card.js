@@ -327,7 +327,11 @@ const STYLE = `
   .circuit text.lab { font-size: 11px; fill: var(--secondary-text-color); }
   .circuit .air { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .circuit .name { font-weight: 500; }
-  .circuit .val { cursor: pointer; }
+  /* Only what opens an entity takes the pointer: thin strokes and glyphs
+     alone are too small to hit, so each of those carries an area to tap. */
+  .circuit * { pointer-events: none; }
+  .circuit [data-entity], .circuit [data-entity] * { pointer-events: auto; cursor: pointer; }
+  .circuit .hit, .circuit .unit[data-entity] { fill: transparent; }
   .circuit .val:hover text { text-decoration: underline; }
   .circuit .unit { fill: none; stroke: var(--divider-color); stroke-width: 1.5; }
   .circuit .unit.off { opacity: .6; }
@@ -879,9 +883,16 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       const group = svgEl("g", { class: "val" });
       group.append(svgEl("title", {}, v.l));
       const common = { "text-anchor": anchor || "start" };
+      if (v.id) {
+        group.setAttribute("data-entity", v.id);
+        // Text cannot be measured before it is shown; this estimate errs wide.
+        const width = Math.max(label ? label.length * 6.6 : 0, String(v.t).length * 8.6) + 10;
+        const left = anchor === "middle" ? x - width / 2 : anchor === "end" ? x - width + 5 : x - 5;
+        const top = label ? y - 28 : y - 16;
+        group.append(svgEl("rect", { class: "hit", x: left, y: top, width, height: y + 6 - top }));
+      }
       if (label) group.append(text(x, y - 14, label, { ...common, class: "lab" }));
       group.append(text(x, y, v.t, { ...common, ...(extra || {}) }));
-      if (v.id) group.setAttribute("data-entity", v.id);
       add(group);
     };
     const chipAt = (x, y, kind, v) => {
@@ -924,7 +935,9 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     // Outdoor unit.
     const COIL_X = 36;
     const VALVE_X = 148;
-    add(svgEl("rect", { class: "unit", x: 4, y: 4, width: BOX_RIGHT - 4, height: BOX_BOTTOM - 4, rx: 10 }));
+    // Like the overview: the unit itself opens its main reading.
+    const outdoorBox = add(svgEl("rect", { class: "unit", x: 4, y: 4, width: BOX_RIGHT - 4, height: BOX_BOTTOM - 4, rx: 10 }));
+    if (outdoor.moreInfo) outdoorBox.setAttribute("data-entity", outdoor.moreInfo);
     const title = text(12, 18, shorten(outdoor.name), { class: "name" });
     title.append(svgEl("title", {}, outdoor.name));
     add(title);
@@ -960,6 +973,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     add(text(VALVE_X + 24, 60, t.valve, { class: "lab" }));
     // A rolling-piston compressor: the piston circles the shaft.
     const rotor = add(svgEl("g", { class: `rotor${running ? " spin" : ""}`, transform: `translate(${VALVE_X} 185)` }));
+    if (circuit.outdoor.frequency.id) rotor.setAttribute("data-entity", circuit.outdoor.frequency.id);
     rotor.append(svgEl("circle", { class: "part", r: 20 }));
     const cam = svgEl("g", { class: "cam" });
     cam.append(svgEl("circle", { class: "piston", cx: 5, r: 11 }), svgEl("circle", { class: "stroke", r: 1.5 }));
@@ -977,7 +991,8 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       const data = circuit.members[i];
       const mode = memberMode(member);
       const serving = member.demand && !member.off;
-      add(svgEl("rect", { class: `unit${serving ? ` serving ${outdoor.direction}` : ""}${member.off ? " off" : ""}`, x: 308, y: cy - 68, width: 210, height: 136, rx: 10 }));
+      const box = add(svgEl("rect", { class: `unit${serving ? ` serving ${outdoor.direction}` : ""}${member.off ? " off" : ""}`, x: 308, y: cy - 68, width: 210, height: 136, rx: 10 }));
+      if (member.climate) box.setAttribute("data-entity", member.climate);
       const name = text(316, cy - 52, shorten(member.label), { class: "name" });
       name.append(svgEl("title", {}, member.name));
       add(name);
@@ -992,15 +1007,17 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       const ex = EEV_X;
       const ey = liqY(i);
       const diamond = `${ex},${ey - 9} ${ex + 9},${ey} ${ex},${ey + 9} ${ex - 9},${ey}`;
-      add(svgEl("polygon", { class: "part", points: diamond }));
+      const valve = add(svgEl("g", {}));
+      if (data.eev.id) valve.setAttribute("data-entity", data.eev.id);
+      valve.append(svgEl("polygon", { class: "part", points: diamond }));
       // Filled from the bottom as far as the valve is open.
       if (data.eevLevel) {
         const top = ey + 9 - 18 * data.eevLevel;
         const half = 9 - Math.abs(top - ey);
         const corners = top < ey ? ` ${ex + 9},${ey} ${ex},${ey + 9} ${ex - 9},${ey}` : ` ${ex},${ey + 9}`;
-        add(svgEl("polygon", { class: "eevfill", points: `${ex - half},${top} ${ex + half},${top}${corners}` }));
+        valve.append(svgEl("polygon", { class: "eevfill", points: `${ex - half},${top} ${ex + half},${top}${corners}` }));
       }
-      add(svgEl("polygon", { class: "outline", points: diamond }));
+      valve.append(svgEl("polygon", { class: "outline", points: diamond }));
       value(ex, liqY(i) - 14, data.eev, "middle", t.eev);
 
       value(IN_X + 14, cy - 14, data.outlet, "start", t.outlet);
@@ -1008,6 +1025,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       if (data.superheat) value(316, cy + 54, data.superheat, "start", "", { class: "sub" });
 
       const fan = svgEl("g", { class: `fan${serving ? " spin" : ""}`, transform: `translate(464 ${cy + 4})` });
+      if (member.climate) fan.setAttribute("data-entity", member.climate);
       fan.append(svgEl("circle", { class: "part", r: 15 }));
       const blades = svgEl("g", { class: "blades" });
       blades.append(svgEl("path", { class: "stroke", d: "M0 0 V-11 M0 0 L9.5 5.5 M0 0 L-9.5 5.5" }));
