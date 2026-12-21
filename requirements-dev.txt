@@ -11,5 +11,8 @@ homeassistant>=2026.4.0
 # A floor, so pip cannot fall back to a release from 2021 while none pins the
 # newest homeassistant yet; it then takes the homeassistant this one pins.
 pytest-homeassistant-custom-component>=0.13.375
+# Its plugin patches habluetooth.util.recover_adapter, which habluetooth 10
+# removed; the pinned homeassistant does not constrain it.
+habluetooth<10
 mypy
 pywfrac==0.1.22
