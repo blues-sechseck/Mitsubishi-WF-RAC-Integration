@@ -39,10 +39,13 @@ from .const import (
     AC_CERT_FILENAME,
     CONF_AIRCO_ID,
     CONF_AVAILABILITY_RETRY_LIMIT,
+    CONF_ENERGY_SENSOR,
     CONF_ENTRY_TYPE,
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_OFFSET,
     CONF_EXTERNAL_TEMPERATURE_FALLBACK_SOURCE,
     CONF_EXTERNAL_TEMPERATURE_SOURCE,
+    CONF_FAN_POWER_MAX,
+    CONF_FAN_POWER_MIN,
     CONF_FIRMWARE_UPDATE_CHECK,
     CONF_INDOOR_OFFSET,
     CONF_MEMBERS,
@@ -51,12 +54,15 @@ from .const import (
     CONF_OVERSHOOT_COOL,
     CONF_OVERSHOOT_DRY,
     CONF_OVERSHOOT_HEAT,
+    CONF_POWER_SENSOR,
     CONF_PREDICTIVE_HEATING,
     CONF_PREDICTIVE_HEATING_MAX,
     CONF_SERVICE_DATA_REQUESTS,
     CONF_TARGET_OFFSET,
     CONF_TARGET_OFFSET_COOL,
     CONF_TARGET_OFFSET_HEAT,
+    DEFAULT_FAN_POWER_MAX,
+    DEFAULT_FAN_POWER_MIN,
     DEFAULT_PORT,
     DOMAIN,
     ENTRY_TYPE_OUTDOOR_UNIT,
@@ -490,16 +496,10 @@ class WfRacConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
-        """Create the options flow."""
+        """Create the options flow: a module's, or an outdoor unit's."""
+        if is_outdoor_unit_entry(config_entry):
+            return OutdoorUnitOptionsFlowHandler()
         return WfRacOptionsFlowHandler()
-
-    @classmethod
-    @callback
-    def async_supports_options_flow(
-        cls, config_entry: config_entries.ConfigEntry
-    ) -> bool:
-        """Every option belongs to a module; an outdoor unit has none."""
-        return not is_outdoor_unit_entry(config_entry)
 
     def _indoor_unit_options(
         self, exclude_entry_id: str | None = None
@@ -1288,6 +1288,84 @@ class WfRacOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                 },
             ),
         )
+
+
+class OutdoorUnitOptionsFlowHandler(config_entries.OptionsFlowWithReload):
+    """Options of a shared outdoor unit: a meter to split across its members.
+
+    With a reload, like the module's options: the estimate is built while the
+    entry sets up (power_estimate.py), and so are its entities - which is also
+    what removes them when the power sensor is cleared.
+    """
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick the meters and the idle fan's power range."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            lowest = user_input.get(CONF_FAN_POWER_MIN, DEFAULT_FAN_POWER_MIN)
+            highest = user_input.get(CONF_FAN_POWER_MAX, DEFAULT_FAN_POWER_MAX)
+            if user_input.get(CONF_ENERGY_SENSOR) and not user_input.get(
+                CONF_POWER_SENSOR
+            ):
+                errors[CONF_POWER_SENSOR] = "energy_needs_power"
+            elif lowest > highest:
+                errors[CONF_FAN_POWER_MAX] = "fan_power_range"
+            else:
+                return self.async_create_entry(title="", data=user_input)
+
+        options = user_input or self.config_entry.options
+
+        def meter(device_class: str) -> selector.EntitySelector:
+            return selector.EntitySelector(
+                selector.EntitySelectorConfig(
+                    domain="sensor", device_class=device_class
+                )
+            )
+
+        watts = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0,
+                max=200,
+                step=1,
+                mode=selector.NumberSelectorMode.BOX,
+                unit_of_measurement="W",
+            )
+        )
+        return self.async_show_form(
+            step_id="outdoor_unit",
+            data_schema=vol.Schema(  # type: ignore[arg-type]
+                {
+                    # Optional without a default, so clearing one stores nothing.
+                    vol.Optional(
+                        CONF_POWER_SENSOR,
+                        description={"suggested_value": options.get(CONF_POWER_SENSOR)},
+                    ): meter("power"),
+                    vol.Optional(
+                        CONF_ENERGY_SENSOR,
+                        description={
+                            "suggested_value": options.get(CONF_ENERGY_SENSOR)
+                        },
+                    ): meter("energy"),
+                    vol.Required(
+                        CONF_FAN_POWER_MIN,
+                        default=options.get(CONF_FAN_POWER_MIN, DEFAULT_FAN_POWER_MIN),
+                    ): watts,
+                    vol.Required(
+                        CONF_FAN_POWER_MAX,
+                        default=options.get(CONF_FAN_POWER_MAX, DEFAULT_FAN_POWER_MAX),
+                    ): watts,
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_outdoor_unit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The form's own step id, so it has texts of its own."""
+        return await self.async_step_init(user_input)
 
 
 # pylint: disable=too-few-public-methods

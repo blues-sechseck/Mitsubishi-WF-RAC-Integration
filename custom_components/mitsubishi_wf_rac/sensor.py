@@ -30,6 +30,7 @@ from homeassistant.const import (
     UnitOfElectricCurrent,
     UnitOfEnergy,
     UnitOfFrequency,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -37,6 +38,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, ServiceCall, callba
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.loader import async_get_integration
 
@@ -89,6 +91,7 @@ from .outdoor import (
     is_outdoor_unit_entry,
     membership_signal,
 )
+from .power_estimate import PowerEstimate
 from .service_data import RESEARCH_CONTEXT
 
 _LOGGER = logging.getLogger(__name__)
@@ -106,6 +109,9 @@ async def async_setup_entry(
 
     if is_outdoor_unit_entry(entry):
         unit: OutdoorUnit = entry.runtime_data.unit  # type: ignore[attr-defined]
+        estimate: PowerEstimate | None = entry.runtime_data.estimate  # type: ignore[attr-defined]
+        estimated = _estimate_entities(hass, unit, estimate)
+        _remove_stale_estimates(hass, entry.entry_id, estimated)
         async_add_entities(
             [
                 *(
@@ -115,6 +121,7 @@ async def async_setup_entry(
                 OutdoorUnitTemperatureSensor(unit),
                 OutdoorUnitCoolHotSensor(unit),
                 OutdoorUnitEnergyTotalSensor(unit),
+                *estimated,
             ]
         )
         return
@@ -997,6 +1004,168 @@ class OutdoorUnitEnergyTotalSensor(OutdoorUnitEntity, RestoreSensor):
         self._last_raw = self._reading(counting) if counting is not None else None
         self._attr_native_value = round(self._total, 2)
         self.async_write_ha_state()
+
+
+# Unique-id tails of the estimate's entities, so the ones nobody wants any more
+# - the option turned off, a member taken out - can be found and removed.
+_ESTIMATE_SUFFIXES = ("-estimated-power", "-estimated-energy", "-unassigned-power")
+
+
+def _estimate_entities(
+    hass: HomeAssistant, unit: OutdoorUnit, estimate: PowerEstimate | None
+) -> list[SensorEntity]:
+    """A power and an energy estimate per member, and the unassigned rest."""
+    if estimate is None:
+        return []
+    entities: list[SensorEntity] = [OutdoorUnitUnassignedPowerSensor(estimate)]
+    for entry_id in unit.members:
+        member = hass.config_entries.async_get_entry(entry_id)
+        if member is None:
+            continue
+        airco_id = str(member.data.get(CONF_AIRCO_ID, "")).lower()
+        if not airco_id:
+            continue
+        entities.append(
+            OutdoorUnitEstimatedPowerSensor(estimate, airco_id, member.title)
+        )
+        entities.append(
+            OutdoorUnitEstimatedEnergySensor(estimate, airco_id, member.title)
+        )
+    return entities
+
+
+def _remove_stale_estimates(
+    hass: HomeAssistant, entry_id: str, entities: list[SensorEntity]
+) -> None:
+    """Remove estimate entities of this entry that are no longer set up.
+
+    The registry keeps an entry for an entity that is simply not added again,
+    so turning the option off or taking a member out would leave orphans.
+    """
+    registry = er.async_get(hass)
+    wanted = {entity.unique_id for entity in entities}
+    for registered in er.async_entries_for_config_entry(registry, entry_id):
+        if (
+            registered.domain == "sensor"
+            and registered.unique_id.endswith(_ESTIMATE_SUFFIXES)
+            and registered.unique_id not in wanted
+        ):
+            registry.async_remove(registered.entity_id)
+
+
+class _OutdoorEstimateEntity(Entity):
+    """Base for the estimate's entities on the outdoor unit's device.
+
+    Follows the estimate rather than the outdoor unit: the estimate listens to
+    the outdoor unit itself and recomputes first, so following both would
+    write every state twice.
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, estimate: PowerEstimate, key: str) -> None:
+        """Tie the entity to the estimate and the outdoor unit's device."""
+        self._estimate = estimate
+        unit = estimate.unit
+        self._attr_unique_id = f"{DOMAIN}-outdoor-{unit.entry.entry_id}-{key}"
+        self._attr_device_info = unit.device_info
+        self._update_state()
+
+    def _update_state(self) -> None:
+        raise NotImplementedError
+
+    async def async_added_to_hass(self) -> None:
+        """Start following the estimate."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self._estimate.async_add_listener(self._handle_update))
+
+    @callback
+    def _handle_update(self) -> None:
+        self._update_state()
+        self.async_write_ha_state()
+
+
+class OutdoorUnitEstimatedPowerSensor(_OutdoorEstimateEntity, SensorEntity):
+    """A member's estimated share of the outdoor unit's metered power."""
+
+    _attr_translation_key = "estimated_power"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, estimate: PowerEstimate, airco_id: str, member: str) -> None:
+        """Initialize the sensor."""
+        self._key = airco_id
+        self._attr_translation_placeholders = {"member": member}
+        super().__init__(estimate, f"{airco_id}-estimated-power")
+
+    @property
+    def available(self) -> bool:
+        """Unavailable while the meter has no reading or the member is not loaded."""
+        return self._key in self._estimate.power
+
+    def _update_state(self) -> None:
+        value = self._estimate.power.get(self._key)
+        self._attr_native_value = round(value, 1) if value is not None else None
+
+
+class OutdoorUnitEstimatedEnergySensor(_OutdoorEstimateEntity, RestoreSensor):
+    """A member's estimated share of the outdoor unit's energy, accumulated."""
+
+    _attr_translation_key = "estimated_energy"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, estimate: PowerEstimate, airco_id: str, member: str) -> None:
+        """Initialize the sensor."""
+        self._key = airco_id
+        self._attr_translation_placeholders = {"member": member}
+        super().__init__(estimate, f"{airco_id}-estimated-energy")
+
+    async def async_added_to_hass(self) -> None:
+        """Carry the restored total into the estimate, then follow it."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and isinstance(
+            last.native_value, (int, float, str, Decimal)
+        ):
+            self._estimate.energy[self._key] = float(
+                last.native_value
+            ) + self._estimate.energy.get(self._key, 0.0)
+        self._update_state()
+        self.async_write_ha_state()
+
+    def _update_state(self) -> None:
+        self._attr_native_value = round(self._estimate.energy.get(self._key, 0.0), 3)
+
+
+class OutdoorUnitUnassignedPowerSensor(_OutdoorEstimateEntity, SensorEntity):
+    """The metered power no member was given: standby, compressor run-on."""
+
+    _attr_translation_key = "unassigned_power"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, estimate: PowerEstimate) -> None:
+        """Initialize the sensor."""
+        super().__init__(estimate, "unassigned-power")
+
+    @property
+    def available(self) -> bool:
+        """Unavailable while the meter has no reading."""
+        return self._estimate.meter is not None
+
+    def _update_state(self) -> None:
+        value = self._estimate.unassigned
+        self._attr_native_value = round(value, 1) if value is not None else None
 
 
 class ResearchDataSensor(WfRacEntity, SensorEntity):

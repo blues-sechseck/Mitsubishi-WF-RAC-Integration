@@ -248,7 +248,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Outdoor unit",
+        "description": "Optional: an estimate of each indoor unit's power and energy, split from a meter on the outdoor unit. Indoor units that are off get nothing, units that are on but not served by the compressor get their fan's power, and the rest goes to the served units by expansion valve position. It is an estimate: the valve position stands in for the refrigerant flow. Leave the power sensor empty to turn it off; its entities are then removed.",
+        "data": {
+          "power_sensor": "Outdoor unit power sensor",
+          "energy_sensor": "Outdoor unit energy sensor",
+          "fan_power_min": "Idle fan power, lowest stage",
+          "fan_power_max": "Idle fan power, highest stage"
+        },
+        "data_description": {
+          "power_sensor": "A meter measuring the outdoor unit's supply, in W or kW. Required for the estimate.",
+          "energy_sensor": "Optional. With it, each indoor unit's energy is split from this meter, so they add up to it; without it, the estimated power is integrated.",
+          "fan_power_min": "Power of an indoor unit that is on but not served by the compressor, at its lowest fan stage. The default is the range a spec sheet gives for an SRK25ZS-WF head, not a measurement.",
+          "fan_power_max": "The same at the highest fan stage. Auto counts as the middle of the range."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "An energy sensor needs a power sensor as well.",
+      "fan_power_range": "The highest stage must not be below the lowest."
     }
   },
   "exceptions": {
@@ -429,6 +449,15 @@
       },
       "last_defrost": {
         "name": "Last defrost"
+      },
+      "estimated_power": {
+        "name": "{member} estimated power"
+      },
+      "estimated_energy": {
+        "name": "{member} estimated energy"
+      },
+      "unassigned_power": {
+        "name": "Unassigned power"
       }
     },
     "update": {
