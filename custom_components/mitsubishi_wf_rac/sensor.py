@@ -1103,7 +1103,7 @@ class OutdoorUnitEstimatedPowerSensor(_OutdoorEstimateEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        """Unavailable while the meter has no reading or the member is not loaded."""
+        """Unavailable without a meter reading or an answer from the member."""
         return self._key in self._estimate.power
 
     def _update_state(self) -> None:

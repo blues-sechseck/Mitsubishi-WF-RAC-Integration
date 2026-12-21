@@ -689,6 +689,67 @@ async def test_eev_answered_together_with_the_demand_is_used(
     assert estimate.power[bathroom.airco_id_lower] == pytest.approx(100.0)
 
 
+@pytest.mark.parametrize("unload_announced", [True, False])
+async def test_eev_request_follows_a_reloaded_member(
+    hass: HomeAssistant, member: MemberFactory, unload_announced: bool
+):
+    """A reload brings a new coordinator, and the demand may still be there."""
+    outdoor, bedroom, bathroom, _ = await _three_heads(hass, member)
+    entry = bathroom.config_entry
+    assert entry is not None
+    reloaded = Device(
+        hass,
+        entry,
+        "Bathroom",
+        "127.0.0.1",
+        51443,
+        "device-id",
+        "operator-id",
+        bathroom.airco_id,
+    )
+    reloaded._api = bathroom._api
+    assert await reloaded.update()
+    reloaded.airco.Operation = True
+    reloaded.airco.CompressorRunning = True
+
+    if unload_announced:
+        notify_indoor_unit_changed(hass, entry.entry_id, None)
+        assert EEV not in bathroom.subscribed_service_data_codes()
+    notify_indoor_unit_changed(hass, entry.entry_id, reloaded)
+    await hass.async_block_till_done()
+    assert EEV not in bathroom.subscribed_service_data_codes()
+    assert EEV in reloaded.subscribed_service_data_codes()
+
+    _report(reloaded, EevPosition=15.0)
+    estimate = outdoor.runtime_data.estimate
+    assert estimate.power[bedroom.airco_id_lower] == pytest.approx(400.0)
+    assert estimate.power[bathroom.airco_id_lower] == pytest.approx(100.0)
+    await reloaded.async_shutdown()
+
+
+async def test_a_member_that_does_not_answer_is_unavailable(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Its share is not known, which is not the same as drawing nothing."""
+    outdoor, bedroom, bathroom, _ = await _three_heads(hass, member)
+    key = f"{bathroom.airco_id_lower}-estimated-power"
+    bathroom.last_update_success = False
+    bathroom.async_update_listeners()
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", key) == STATE_UNAVAILABLE
+    assert EEV not in bathroom.subscribed_service_data_codes()
+    assert outdoor.runtime_data.estimate.power[bedroom.airco_id_lower] == pytest.approx(
+        500.0
+    )
+    energy = f"{bathroom.airco_id_lower}-estimated-energy"
+    assert _state(hass, outdoor, "sensor", energy) != STATE_UNAVAILABLE
+
+    bathroom.last_update_success = True
+    _report(bathroom, EevPosition=40.0)
+    await hass.async_block_till_done()
+    assert float(_state(hass, outdoor, "sensor", key)) == 200.0
+
+
 async def test_energy_meter_steps_are_split_by_the_shares(
     hass: HomeAssistant, member: MemberFactory
 ):

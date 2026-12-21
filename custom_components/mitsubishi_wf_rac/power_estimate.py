@@ -1,6 +1,6 @@
 """Per-indoor-unit power and energy, estimated from a meter on the outdoor unit.
 
-Opt-in on the outdoor-unit entry (#509). On a multi-split the module's own
+Opt-in on the outdoor-unit entry. On a multi-split the module's own
 energy counter reports the whole outdoor unit on every head, so it cannot be
 split, and its absolute value can be well off. A power meter on the outdoor
 unit measures the real total; this apportions it across the indoor units:
@@ -12,6 +12,8 @@ unit measures the real total; this apportions it across the indoor units:
 - the rest goes to the members with compressor demand, weighted by EEV
   position. Equal shares while a demanding member has no EEV reading since its
   demand began, or the positions add up to 0 (compressor start).
+
+A member that does not answer is left out: its share is not known.
 
 So the per-member values add up to the meter while any member has demand.
 What is left over - standby, the compressor's run-on after demand ends - is
@@ -182,7 +184,8 @@ class PowerEstimate:
         # An EEV answer newer than that belongs to the current demand - also one
         # that arrived together with the demand itself, before we were told.
         self._no_demand_at: dict[str, datetime] = {}
-        self._eev_unsubs: dict[str, CALLBACK_TYPE] = {}
+        # With the coordinator each request is held on: a reload replaces it.
+        self._eev_unsubs: dict[str, tuple[Device, CALLBACK_TYPE]] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._listeners: list[Callable[[], None]] = []
 
@@ -214,7 +217,7 @@ class PowerEstimate:
         for unsub in self._unsubs:
             unsub()
         self._unsubs = []
-        for unsub in self._eev_unsubs.values():
+        for _, unsub in self._eev_unsubs.values():
             unsub()
         self._eev_unsubs = {}
 
@@ -253,17 +256,12 @@ class PowerEstimate:
     def _members(self) -> dict[str, Device]:
         return {device.airco_id_lower: device for device in self.unit.loaded_members()}
 
-    @staticmethod
-    def _answering(device: Device) -> bool:
-        return device.last_update_success and device.airco is not None
-
     def _heads(self, members: dict[str, Device]) -> dict[str, Head]:
         now = dt_util.utcnow()
         heads: dict[str, Head] = {}
         for key, device in members.items():
             airco = device.airco
-            if not self._answering(device) or airco is None:
-                heads[key] = Head(on=False, demand=False)
+            if not device.last_update_success or airco is None:
                 continue
             demand = bool(airco.Operation and airco.CompressorRunning)
             if demand:
@@ -289,11 +287,15 @@ class PowerEstimate:
     def _sync_eev(self, members: dict[str, Device], heads: dict[str, Head]) -> None:
         """Request EEV from the members with demand, and from no other."""
         wanted = {key for key, head in heads.items() if head.demand}
-        for key in set(self._eev_unsubs) - wanted:
-            self._eev_unsubs.pop(key)()
+        for key, (device, unsub) in list(self._eev_unsubs.items()):
+            if key not in wanted or members[key] is not device:
+                unsub()
+                del self._eev_unsubs[key]
         for key in wanted - set(self._eev_unsubs):
-            self._eev_unsubs[key] = members[key].async_add_listener(
-                _noop, context=OutdoorUnitCode(EEV_CODE)
+            device = members[key]
+            self._eev_unsubs[key] = (
+                device,
+                device.async_add_listener(_noop, context=OutdoorUnitCode(EEV_CODE)),
             )
 
     def _recompute(self) -> None:
