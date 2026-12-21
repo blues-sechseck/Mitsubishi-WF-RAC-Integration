@@ -15,20 +15,20 @@ const MIN_BOX_WIDTH = 130;
 // Own strings are kept to the few the frontend cannot supply; everything
 // else is the integration's entity names and HA's state formatting.
 const STRINGS = {
-  en: { noOutdoor: "No outdoor unit found", outdoorUnit: "Outdoor unit", title: "Title", overview: "Overview", circuit: "Refrigerant circuit", superheat: "Superheat", view: "View", hotGas: "Hot gas", coil: "Coil", outlet: "Outlet", air: "Outdoor air", eev: "EEV", compressor: "Compressor", valve: "4-way valve" },
-  de: { noOutdoor: "Keine Außeneinheit gefunden", outdoorUnit: "Außeneinheit", title: "Titel", overview: "Übersicht", circuit: "Kältekreis", superheat: "Überhitzung", view: "Ansicht", hotGas: "Heißgas", coil: "Wärmetauscher", outlet: "Austritt", air: "Außenluft", eev: "EEV", compressor: "Verdichter", valve: "4-Wege" },
-  es: { noOutdoor: "No se encontró ninguna unidad exterior", outdoorUnit: "Unidad exterior", title: "Título", overview: "Resumen", circuit: "Circuito frigorífico", superheat: "Sobrecalentamiento", view: "Vista", hotGas: "Gas caliente", coil: "Intercambiador", outlet: "Salida", air: "Aire exterior", eev: "EEV", compressor: "Compresor", valve: "4 vías" },
-  fr: { noOutdoor: "Aucune unité extérieure trouvée", outdoorUnit: "Unité extérieure", title: "Titre", overview: "Aperçu", circuit: "Circuit frigorifique", superheat: "Surchauffe", view: "Vue", hotGas: "Gaz chaud", coil: "Échangeur", outlet: "Sortie", air: "Air extérieur", eev: "EEV", compressor: "Compresseur", valve: "4 voies" },
-  it: { noOutdoor: "Nessuna unità esterna trovata", outdoorUnit: "Unità esterna", title: "Titolo", overview: "Panoramica", circuit: "Circuito frigorifero", superheat: "Surriscaldamento", view: "Vista", hotGas: "Gas caldo", coil: "Scambiatore", outlet: "Uscita", air: "Aria esterna", eev: "EEV", compressor: "Compressore", valve: "4 vie" },
-  ja: { noOutdoor: "室外機が見つかりません", outdoorUnit: "室外機", title: "タイトル", overview: "概要", circuit: "冷媒回路", superheat: "過熱度", view: "表示", hotGas: "高温ガス", coil: "熱交換器", outlet: "出口", air: "外気", eev: "EEV", compressor: "圧縮機", valve: "四方弁" },
-  lt: { noOutdoor: "Lauko blokas nerastas", outdoorUnit: "Lauko blokas", title: "Pavadinimas", overview: "Apžvalga", circuit: "Šaltnešio kontūras", superheat: "Perkaitimas", view: "Rodinys", hotGas: "Karštos dujos", coil: "Šilumokaitis", outlet: "Išėjimas", air: "Lauko oras", eev: "EEV", compressor: "Kompresorius", valve: "4 krypčių" },
-  lv: { noOutdoor: "Ārējā iekārta nav atrasta", outdoorUnit: "Ārējā iekārta", title: "Nosaukums", overview: "Pārskats", circuit: "Dzesēšanas kontūrs", superheat: "Pārkarsējums", view: "Skats", hotGas: "Karstā gāze", coil: "Siltummainis", outlet: "Izeja", air: "Āra gaiss", eev: "EEV", compressor: "Kompresors", valve: "4 virzienu" },
-  nl: { noOutdoor: "Geen buitenunit gevonden", outdoorUnit: "Buitenunit", title: "Titel", overview: "Overzicht", circuit: "Koudemiddelcircuit", superheat: "Oververhitting", view: "Weergave", hotGas: "Heetgas", coil: "Warmtewisselaar", outlet: "Uitlaat", air: "Buitenlucht", eev: "EEV", compressor: "Compressor", valve: "4-wegklep" },
-  pl: { noOutdoor: "Nie znaleziono jednostki zewnętrznej", outdoorUnit: "Jednostka zewnętrzna", title: "Tytuł", overview: "Przegląd", circuit: "Obieg czynnika", superheat: "Przegrzanie", view: "Widok", hotGas: "Gorący gaz", coil: "Wymiennik", outlet: "Wylot", air: "Powietrze zewn.", eev: "EEV", compressor: "Sprężarka", valve: "4-drogowy" },
-  sv: { noOutdoor: "Ingen utomhusenhet hittades", outdoorUnit: "Utomhusenhet", title: "Rubrik", overview: "Översikt", circuit: "Köldmediekrets", superheat: "Överhettning", view: "Vy", hotGas: "Hetgas", coil: "Värmeväxlare", outlet: "Utlopp", air: "Uteluft", eev: "EEV", compressor: "Kompressor", valve: "4-vägs" },
-  tr: { noOutdoor: "Dış ünite bulunamadı", outdoorUnit: "Dış ünite", title: "Başlık", overview: "Genel bakış", circuit: "Soğutucu devresi", superheat: "Aşırı ısınma", view: "Görünüm", hotGas: "Sıcak gaz", coil: "Eşanjör", outlet: "Çıkış", air: "Dış hava", eev: "EEV", compressor: "Kompresör", valve: "4 yollu" },
-  "zh-hans": { noOutdoor: "未找到室外机", outdoorUnit: "室外机", title: "标题", overview: "概览", circuit: "制冷回路", superheat: "过热度", view: "视图", hotGas: "热气", coil: "换热器", outlet: "出口", air: "室外空气", eev: "EEV", compressor: "压缩机", valve: "四通阀" },
-  "zh-hant": { noOutdoor: "找不到室外機", outdoorUnit: "室外機", title: "標題", overview: "概覽", circuit: "冷媒迴路", superheat: "過熱度", view: "檢視", hotGas: "熱氣", coil: "熱交換器", outlet: "出口", air: "室外空氣", eev: "EEV", compressor: "壓縮機", valve: "四通閥" },
+  en: { noOutdoor: "No outdoor unit found", outdoorUnit: "Outdoor unit", title: "Title", overview: "Overview", circuit: "Refrigerant circuit", superheat: "Superheat", view: "View", hotGas: "Hot gas", coil: "Coil", outlet: "Outlet", air: "Outdoor air", eev: "EEV", compressor: "Compressor", valve: "4-way valve", enlarge: "Enlarge", close: "Close" },
+  de: { noOutdoor: "Keine Außeneinheit gefunden", outdoorUnit: "Außeneinheit", title: "Titel", overview: "Übersicht", circuit: "Kältekreis", superheat: "Überhitzung", view: "Ansicht", hotGas: "Heißgas", coil: "Wärmetauscher", outlet: "Austritt", air: "Außenluft", eev: "EEV", compressor: "Verdichter", valve: "4-Wege", enlarge: "Vergrößern", close: "Schließen" },
+  es: { noOutdoor: "No se encontró ninguna unidad exterior", outdoorUnit: "Unidad exterior", title: "Título", overview: "Resumen", circuit: "Circuito frigorífico", superheat: "Sobrecalentamiento", view: "Vista", hotGas: "Gas caliente", coil: "Intercambiador", outlet: "Salida", air: "Aire exterior", eev: "EEV", compressor: "Compresor", valve: "4 vías", enlarge: "Ampliar", close: "Cerrar" },
+  fr: { noOutdoor: "Aucune unité extérieure trouvée", outdoorUnit: "Unité extérieure", title: "Titre", overview: "Aperçu", circuit: "Circuit frigorifique", superheat: "Surchauffe", view: "Vue", hotGas: "Gaz chaud", coil: "Échangeur", outlet: "Sortie", air: "Air extérieur", eev: "EEV", compressor: "Compresseur", valve: "4 voies", enlarge: "Agrandir", close: "Fermer" },
+  it: { noOutdoor: "Nessuna unità esterna trovata", outdoorUnit: "Unità esterna", title: "Titolo", overview: "Panoramica", circuit: "Circuito frigorifero", superheat: "Surriscaldamento", view: "Vista", hotGas: "Gas caldo", coil: "Scambiatore", outlet: "Uscita", air: "Aria esterna", eev: "EEV", compressor: "Compressore", valve: "4 vie", enlarge: "Ingrandisci", close: "Chiudi" },
+  ja: { noOutdoor: "室外機が見つかりません", outdoorUnit: "室外機", title: "タイトル", overview: "概要", circuit: "冷媒回路", superheat: "過熱度", view: "表示", hotGas: "高温ガス", coil: "熱交換器", outlet: "出口", air: "外気", eev: "EEV", compressor: "圧縮機", valve: "四方弁", enlarge: "拡大", close: "閉じる" },
+  lt: { noOutdoor: "Lauko blokas nerastas", outdoorUnit: "Lauko blokas", title: "Pavadinimas", overview: "Apžvalga", circuit: "Šaltnešio kontūras", superheat: "Perkaitimas", view: "Rodinys", hotGas: "Karštos dujos", coil: "Šilumokaitis", outlet: "Išėjimas", air: "Lauko oras", eev: "EEV", compressor: "Kompresorius", valve: "4 krypčių", enlarge: "Padidinti", close: "Uždaryti" },
+  lv: { noOutdoor: "Ārējā iekārta nav atrasta", outdoorUnit: "Ārējā iekārta", title: "Nosaukums", overview: "Pārskats", circuit: "Dzesēšanas kontūrs", superheat: "Pārkarsējums", view: "Skats", hotGas: "Karstā gāze", coil: "Siltummainis", outlet: "Izeja", air: "Āra gaiss", eev: "EEV", compressor: "Kompresors", valve: "4 virzienu", enlarge: "Palielināt", close: "Aizvērt" },
+  nl: { noOutdoor: "Geen buitenunit gevonden", outdoorUnit: "Buitenunit", title: "Titel", overview: "Overzicht", circuit: "Koudemiddelcircuit", superheat: "Oververhitting", view: "Weergave", hotGas: "Heetgas", coil: "Warmtewisselaar", outlet: "Uitlaat", air: "Buitenlucht", eev: "EEV", compressor: "Compressor", valve: "4-wegklep", enlarge: "Vergroten", close: "Sluiten" },
+  pl: { noOutdoor: "Nie znaleziono jednostki zewnętrznej", outdoorUnit: "Jednostka zewnętrzna", title: "Tytuł", overview: "Przegląd", circuit: "Obieg czynnika", superheat: "Przegrzanie", view: "Widok", hotGas: "Gorący gaz", coil: "Wymiennik", outlet: "Wylot", air: "Powietrze zewn.", eev: "EEV", compressor: "Sprężarka", valve: "4-drogowy", enlarge: "Powiększ", close: "Zamknij" },
+  sv: { noOutdoor: "Ingen utomhusenhet hittades", outdoorUnit: "Utomhusenhet", title: "Rubrik", overview: "Översikt", circuit: "Köldmediekrets", superheat: "Överhettning", view: "Vy", hotGas: "Hetgas", coil: "Värmeväxlare", outlet: "Utlopp", air: "Uteluft", eev: "EEV", compressor: "Kompressor", valve: "4-vägs", enlarge: "Förstora", close: "Stäng" },
+  tr: { noOutdoor: "Dış ünite bulunamadı", outdoorUnit: "Dış ünite", title: "Başlık", overview: "Genel bakış", circuit: "Soğutucu devresi", superheat: "Aşırı ısınma", view: "Görünüm", hotGas: "Sıcak gaz", coil: "Eşanjör", outlet: "Çıkış", air: "Dış hava", eev: "EEV", compressor: "Kompresör", valve: "4 yollu", enlarge: "Büyüt", close: "Kapat" },
+  "zh-hans": { noOutdoor: "未找到室外机", outdoorUnit: "室外机", title: "标题", overview: "概览", circuit: "制冷回路", superheat: "过热度", view: "视图", hotGas: "热气", coil: "换热器", outlet: "出口", air: "室外空气", eev: "EEV", compressor: "压缩机", valve: "四通阀", enlarge: "放大", close: "关闭" },
+  "zh-hant": { noOutdoor: "找不到室外機", outdoorUnit: "室外機", title: "標題", overview: "概覽", circuit: "冷媒迴路", superheat: "過熱度", view: "檢視", hotGas: "熱氣", coil: "熱交換器", outlet: "出口", air: "室外空氣", eev: "EEV", compressor: "壓縮機", valve: "四通閥", enlarge: "放大", close: "關閉" },
 };
 
 function strings(hass) {
@@ -285,7 +285,24 @@ function buildModel(hass, config, view) {
 const STYLE = `
   :host { display: block; }
   ha-card { padding: 16px; container-type: inline-size; }
-  .switch { display: inline-flex; margin-bottom: 12px; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .switch { display: inline-flex; }
+  .icon-button {
+    display: inline-flex; padding: 6px; border: none; border-radius: 50%; cursor: pointer;
+    background: transparent; color: var(--secondary-text-color);
+  }
+  .icon-button:hover { background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
+  .icon-button:focus-visible { outline: 2px solid var(--primary-color); }
+  dialog.zoom {
+    width: min(96vw, 1200px); max-width: none; max-height: 94vh; padding: 0; border: none;
+    border-radius: var(--ha-card-border-radius, 12px);
+    background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color);
+  }
+  dialog.zoom:focus, dialog.zoom:focus-visible { outline: none; }
+  dialog.zoom::backdrop { background: rgba(0, 0, 0, .55); }
+  .zoom-body { padding: 16px 20px 20px; container-type: inline-size; }
+  .zoom-body .zoom-title { flex: 1; font-size: 1.2em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zoom-body svg.circuit { max-height: calc(94vh - 100px); }
   .switch button {
     font: inherit; font-size: 0.85em; padding: 4px 14px; cursor: pointer;
     background: transparent; color: var(--primary-text-color);
@@ -560,13 +577,26 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     // One listener for the whole card: nodes are updated in place, so a
     // listener on one could outlive the entity it was made for.
     this.shadowRoot.addEventListener("click", (ev) => {
-      const target = ev.target.closest && ev.target.closest("[data-entity], [data-view]");
-      if (!target) return;
-      if (target.dataset.view) {
+      const target = ev.target.closest && ev.target.closest("[data-entity], [data-view], [data-action]");
+      if (!target) {
+        // A click on the backdrop lands on the dialog itself.
+        if (ev.target === this._zoomDialog) this._zoomDialog.close();
+        return;
+      }
+      if (target.dataset.action === "zoom") {
+        this._zoomDialog.showModal();
+        this._signature = "";
+        this._update();
+      } else if (target.dataset.action === "close") {
+        this._zoomDialog.close();
+      } else if (target.dataset.view) {
         this._view = target.dataset.view;
         this._signature = "";
         this._update();
       } else {
+        // The enlarged view is in the top layer and would cover the
+        // more-info dialog, so it makes way.
+        if (this._zoomDialog && this._zoomDialog.open) this._zoomDialog.close();
         this._moreInfo(target.dataset.entity);
       }
     });
@@ -659,12 +689,47 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     if (!model.outdoor) {
       card.append(el("div", { class: "empty", text: model.noOutdoor }));
     } else {
-      card.append(this._switch(model));
-      card.append(model.view === "circuit" ? this._circuit(model) : this._system(model));
+      const t = strings(this._hass);
+      card.append(
+        el(
+          "div",
+          { class: "toolbar" },
+          this._switch(model),
+          el("button", { class: "icon-button", type: "button", title: t.enlarge, "aria-label": t.enlarge, "data-action": "zoom" }, icon("mdi:arrow-expand"))
+        )
+      );
+      card.append(model.view === "circuit" ? this._circuit(model) : this._system(model, this._compact));
     }
-    const current = this.shadowRoot.lastElementChild;
-    if (current && current.nodeName === card.nodeName) morph(current, card);
-    else this.shadowRoot.replaceChildren(el("style", { text: STYLE }), card);
+    const current = this.shadowRoot.querySelector("ha-card");
+    if (current) {
+      morph(current, card);
+    } else {
+      // The dialog stays the same node for as long as the card lives:
+      // replacing it would close it.
+      this._zoomDialog = el("dialog", { class: "zoom" });
+      this.shadowRoot.replaceChildren(el("style", { text: STYLE }), card, this._zoomDialog);
+    }
+    if (this._zoomDialog.open && model.outdoor) this._renderZoom(model);
+  }
+
+  // The same view once more, at the size of the screen; never compact.
+  _renderZoom(model) {
+    const t = strings(this._hass);
+    const body = el(
+      "div",
+      { class: "zoom-body" },
+      el(
+        "div",
+        { class: "toolbar" },
+        el("div", { class: "zoom-title", text: model.title || model.outdoor.name }),
+        this._switch(model),
+        el("button", { class: "icon-button", type: "button", title: t.close, "aria-label": t.close, "data-action": "close" }, icon("mdi:close"))
+      ),
+      model.view === "circuit" ? this._circuit(model) : this._system(model, false)
+    );
+    const current = this._zoomDialog.firstElementChild;
+    if (current) morph(current, body);
+    else this._zoomDialog.append(body);
   }
 
   _switch(model) {
@@ -676,7 +741,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     return group;
   }
 
-  _system(model) {
+  _system(model, compact) {
     const { outdoor, members } = model;
     const system = el("div", { class: `system ${outdoor.direction}` });
 
@@ -700,7 +765,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
 
     const count = members.length;
     if (!count) return system;
-    if (this._compact) return this._bus(system, members);
+    if (compact) return this._bus(system, members);
 
     // Equal columns, so the centre of column i is (i + 0.5) / count of the
     // width: the pipes can be drawn in a stretched viewBox without measuring.
