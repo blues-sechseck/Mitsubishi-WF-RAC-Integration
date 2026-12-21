@@ -7,6 +7,7 @@ saves the user from adding a dashboard resource by hand.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -100,6 +101,11 @@ def _notice_text(language: str | None) -> tuple[str, str]:
     return title, message.format(url=_README)
 
 
+def _card_digest() -> str:
+    """A short fingerprint of the card file's content."""
+    return hashlib.sha256(CARD_PATH.read_bytes()).hexdigest()[:8]
+
+
 async def async_register_card(hass: HomeAssistant) -> None:
     """Expose the card and load it once per Home Assistant instance.
 
@@ -117,9 +123,11 @@ async def async_register_card(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARD_URL, str(CARD_PATH), cache_headers=False)]
     )
-    # The version in the query string makes the browser fetch the file again
-    # after an update.
-    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+    # The query string makes the browser fetch the file again once it has
+    # changed. The version alone is not enough: a build installed by hand
+    # keeps the version of the release it was made from.
+    digest = await hass.async_add_executor_job(_card_digest)
+    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}-{digest}")
     _LOGGER.debug("Registered the system card %s", CARD_URL)
 
 

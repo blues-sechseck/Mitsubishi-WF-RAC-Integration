@@ -40,6 +40,21 @@ async def test_card_is_registered_once(hass: HomeAssistant):
     assert url.startswith(f"{card.CARD_URL}?v=")
 
 
+async def test_card_url_changes_with_the_file(hass: HomeAssistant):
+    """A changed card under an unchanged version still gets a new URL, so a
+    browser does not keep the old file.
+    """
+    _serve(hass)
+    with (
+        patch.object(card, "add_extra_js_url") as add_url,
+        patch.object(card, "_card_digest", return_value="0123abcd"),
+    ):
+        assert await async_setup_component(hass, DOMAIN, {})
+        await card.async_register_card(hass)
+
+    assert add_url.call_args.args[1].endswith("-0123abcd")
+
+
 async def test_card_is_skipped_without_a_frontend(hass: HomeAssistant):
     """A headless install has nothing to serve the card to."""
     with patch.object(card, "add_extra_js_url") as add_url:
