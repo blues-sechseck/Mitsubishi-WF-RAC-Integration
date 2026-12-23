@@ -34,6 +34,7 @@ from .const import (
     CONF_OVERSHOOT_COOL,
     CONF_OVERSHOOT_DRY,
     CONF_OVERSHOOT_HEAT,
+    CONF_POWER_SENSOR,
     CONF_STATUS_REQUEST_MODE,
     DOMAIN,
     OVERSHOOT_MAX,
@@ -61,6 +62,7 @@ from .outdoor import (
 )
 from .outdoor_discovery import async_setup_outdoor_discovery
 from .outdoor_group import get_tracker
+from .power_estimate import PowerEstimate
 from .reduced_status import (
     async_remove_unsupported_entities,
     external_temperature_unsupported_issue_id,
@@ -104,6 +106,8 @@ class OutdoorUnitData:
     """Runtime data of a shared outdoor unit's entry (see outdoor.py)."""
 
     unit: OutdoorUnit
+    # Only with a power sensor in the options (power_estimate.py).
+    estimate: PowerEstimate | None = None
 
 
 type MitsubishiWfRacConfigEntry = ConfigEntry[MitsubishiWfRacData]
@@ -429,7 +433,11 @@ async def _async_setup_outdoor_unit(hass: HomeAssistant, entry: ConfigEntry) -> 
     """
     unit = OutdoorUnit(hass, entry)
     unit.async_start()
-    entry.runtime_data = OutdoorUnitData(unit)
+    estimate: PowerEstimate | None = None
+    if entry.options.get(CONF_POWER_SENSOR):
+        estimate = PowerEstimate(hass, unit, entry.options)
+        estimate.async_start()
+    entry.runtime_data = OutdoorUnitData(unit, estimate)
     await hass.config_entries.async_forward_entry_setups(entry, OUTDOOR_UNIT_PLATFORMS)
     await async_announce_card(hass)
     return True
@@ -495,6 +503,8 @@ async def async_unload_entry(
         )
         data = getattr(entry, "runtime_data", None)
         if unloaded and isinstance(data, OutdoorUnitData):
+            if data.estimate is not None:
+                data.estimate.async_stop()
             data.unit.async_stop()
         if unloaded and entry.disabled_by is not None:
             # Disabled, not reloaded: nothing is coming back to read for

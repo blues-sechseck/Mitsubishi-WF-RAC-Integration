@@ -188,6 +188,16 @@ SIGNAL_SET_ENERGY_TOTAL = f"{DOMAIN}_set_energy_total"
 CONF_ENTRY_TYPE = "entry_type"
 ENTRY_TYPE_OUTDOOR_UNIT = "outdoor_unit"
 CONF_MEMBERS = "members"
+# Options of an outdoor unit: a meter on it, split across its members
+# (power_estimate.py). Without a power sensor the estimate is off.
+CONF_POWER_SENSOR = "power_sensor"
+CONF_ENERGY_SENSOR = "energy_sensor"
+CONF_FAN_POWER_MIN = "fan_power_min"
+CONF_FAN_POWER_MAX = "fan_power_max"
+# An idle indoor unit's fan at its lowest and highest stage, in W: the range a
+# spec sheet gives for an SRK25ZS-WF head, not measured.
+DEFAULT_FAN_POWER_MIN = 10.0
+DEFAULT_FAN_POWER_MAX = 30.0
 # Sent with (entry_id, Device | None) when a module entry has finished setting
 # up or is about to unload, so outdoor units can attach to it or let go.
 SIGNAL_INDOOR_UNIT_CHANGED = f"{DOMAIN}_indoor_unit_changed"

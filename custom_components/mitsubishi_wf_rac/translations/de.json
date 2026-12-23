@@ -301,7 +301,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Außengerät",
+        "description": "Optional: eine Schätzung von Leistung und Energie je Innengerät, aufgeteilt aus einem Zähler am Außengerät. Ausgeschaltete Innengeräte bekommen nichts, eingeschaltete ohne Bedienung durch den Kompressor die Leistung ihres Lüfters, und der Rest geht nach Stellung des Expansionsventils an die bedienten Geräte. Es ist eine Schätzung: Die Ventilstellung steht für den Kältemittelfluss. Bleibt der Leistungssensor leer, ist sie aus, und ihre Entitäten werden entfernt.",
+        "data": {
+          "power_sensor": "Leistungssensor des Außengeräts",
+          "energy_sensor": "Energiesensor des Außengeräts",
+          "fan_power_min": "Lüfterleistung im Leerlauf, niedrigste Stufe",
+          "fan_power_max": "Lüfterleistung im Leerlauf, höchste Stufe"
+        },
+        "data_description": {
+          "power_sensor": "Ein Zähler an der Zuleitung des Außengeräts, in W oder kW. Für die Schätzung nötig.",
+          "energy_sensor": "Optional. Damit wird die Energie jedes Innengeräts aus diesem Zähler aufgeteilt und ergibt in Summe seinen Wert; ohne ihn wird die geschätzte Leistung aufintegriert.",
+          "fan_power_min": "Leistung eines eingeschalteten Innengeräts, das der Kompressor nicht bedient, auf der niedrigsten Lüfterstufe. Der Vorgabewert ist die Spanne aus einem Datenblatt des SRK25ZS-WF, keine Messung.",
+          "fan_power_max": "Dasselbe auf der höchsten Lüfterstufe. Auto zählt als Mitte der Spanne."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Ein Energiesensor braucht auch einen Leistungssensor.",
+      "fan_power_range": "Die höchste Stufe darf nicht unter der niedrigsten liegen."
     }
   },
   "entity": {
@@ -546,6 +566,15 @@
       },
       "last_defrost": {
         "name": "Letztes Abtauen"
+      },
+      "estimated_power": {
+        "name": "{member} geschätzte Leistung"
+      },
+      "estimated_energy": {
+        "name": "{member} geschätzte Energie"
+      },
+      "unassigned_power": {
+        "name": "Nicht zugeordnete Leistung"
       }
     },
     "binary_sensor": {

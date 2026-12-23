@@ -7,9 +7,10 @@ real setup, so its entities are the ones a user gets.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pywfrac import SERVICE_DATA_CODE_BY_FIELD
@@ -22,8 +23,12 @@ from custom_components.mitsubishi_wf_rac import (
 from custom_components.mitsubishi_wf_rac.config_flow import WfRacConfigFlow
 from custom_components.mitsubishi_wf_rac.const import (
     CONF_AIRCO_ID,
+    CONF_ENERGY_SENSOR,
     CONF_ENTRY_TYPE,
+    CONF_FAN_POWER_MAX,
+    CONF_FAN_POWER_MIN,
     CONF_MEMBERS,
+    CONF_POWER_SENSOR,
     DOMAIN,
     ENTRY_TYPE_OUTDOOR_UNIT,
 )
@@ -40,7 +45,7 @@ from custom_components.mitsubishi_wf_rac.outdoor import (
 from custom_components.mitsubishi_wf_rac.outdoor_group import Fingerprint, get_tracker
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -100,7 +105,11 @@ async def member(hass: HomeAssistant) -> AsyncIterator[MemberFactory]:
         await device.async_shutdown()
 
 
-async def _outdoor(hass: HomeAssistant, *members: MockConfigEntry) -> MockConfigEntry:
+async def _outdoor(
+    hass: HomeAssistant,
+    *members: MockConfigEntry,
+    options: dict[str, object] | None = None,
+) -> MockConfigEntry:
     """Set up an outdoor unit over the given module entries."""
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -109,6 +118,7 @@ async def _outdoor(hass: HomeAssistant, *members: MockConfigEntry) -> MockConfig
             CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
             CONF_MEMBERS: [member.entry_id for member in members],
         },
+        options=options or {},
         version=WfRacConfigFlow.VERSION,
         minor_version=WfRacConfigFlow.MINOR_VERSION,
     )
@@ -525,6 +535,351 @@ async def test_energy_total_reset_button_is_on_the_outdoor_unit(
     assert float(_state(hass, outdoor, "sensor", "energy-total")) == 0.0
 
 
+POWER_METER = "sensor.outdoor_power"
+ENERGY_METER = "sensor.outdoor_energy"
+EEV = SERVICE_DATA_CODE_BY_FIELD["EevPosition"]
+
+
+def _meter(hass: HomeAssistant, entity_id: str, value: float, unit: str) -> None:
+    device_class = "energy" if unit.endswith("Wh") else "power"
+    hass.states.async_set(
+        entity_id,
+        str(value),
+        {"unit_of_measurement": unit, "device_class": device_class},
+    )
+
+
+def _estimate_ids(hass: HomeAssistant, outdoor: MockConfigEntry) -> set[str]:
+    return {
+        registered.unique_id
+        for registered in er.async_entries_for_config_entry(
+            er.async_get(hass), outdoor.entry_id
+        )
+        if "estimated" in registered.unique_id or "unassigned" in registered.unique_id
+    }
+
+
+async def _three_heads(
+    hass: HomeAssistant, member: MemberFactory, **options: object
+) -> tuple[MockConfigEntry, Device, Device, Device]:
+    """Bedroom and bathroom served, office on but idle at the quietest fan."""
+    bedroom_entry, bedroom = await member("Bedroom", "on_heat")
+    bathroom_entry, bathroom = await member("Bathroom", "on_heat")
+    office_entry, office = await member("Office", "on_heat")
+    for device in (bedroom, bathroom):
+        _report(device, Operation=True, CompressorRunning=True)
+    _report(office, Operation=True, CompressorRunning=False, AirFlow=1)
+    _meter(hass, POWER_METER, 510.0, "W")
+    outdoor = await _outdoor(
+        hass,
+        bedroom_entry,
+        bathroom_entry,
+        office_entry,
+        options={CONF_POWER_SENSOR: POWER_METER, **options},
+    )
+    _report(bedroom, EevPosition=60.0)
+    _report(bathroom, EevPosition=40.0)
+    await hass.async_block_till_done()
+    return outdoor, bedroom, bathroom, office
+
+
+async def test_no_estimate_without_a_power_sensor(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, _ = await member("Bedroom", "on_heat")
+    second_entry, _ = await member("Bathroom", "off")
+    outdoor = await _outdoor(hass, first_entry, second_entry)
+
+    assert outdoor.runtime_data.estimate is None
+    assert _estimate_ids(hass, outdoor) == set()
+
+
+async def test_estimate_splits_the_meter_across_the_members(
+    hass: HomeAssistant, member: MemberFactory
+):
+    outdoor, bedroom, bathroom, office = await _three_heads(hass, member)
+    power = {
+        device: float(
+            _state(hass, outdoor, "sensor", f"{device.airco_id_lower}-estimated-power")
+        )
+        for device in (bedroom, bathroom, office)
+    }
+    assert power == {bedroom: 300.0, bathroom: 200.0, office: 10.0}
+    assert outdoor.runtime_data.estimate.unassigned == pytest.approx(0.0)
+
+
+async def test_estimate_names_carry_the_member(
+    hass: HomeAssistant, member: MemberFactory
+):
+    outdoor, bedroom, _, _ = await _three_heads(hass, member)
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor",
+        DOMAIN,
+        f"{DOMAIN}-outdoor-{outdoor.entry_id}-{bedroom.airco_id_lower}-estimated-power",
+    )
+    assert entity_id is not None
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.attributes["friendly_name"] == "Outdoor unit Bedroom estimated power"
+
+
+async def test_unassigned_power_is_a_diagnostic_off_by_default(
+    hass: HomeAssistant, member: MemberFactory
+):
+    outdoor, _, _, _ = await _three_heads(hass, member)
+    registered = er.async_get(hass).async_get(
+        er.async_get(hass).async_get_entity_id(
+            "sensor", DOMAIN, f"{DOMAIN}-outdoor-{outdoor.entry_id}-unassigned-power"
+        )
+    )
+    assert registered is not None
+    assert registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert registered.entity_category is EntityCategory.DIAGNOSTIC
+
+
+async def test_eev_is_requested_only_from_members_with_demand(
+    hass: HomeAssistant, member: MemberFactory
+):
+    outdoor, bedroom, bathroom, office = await _three_heads(hass, member)
+    assert EEV in bedroom.subscribed_service_data_codes()
+    assert EEV in bathroom.subscribed_service_data_codes()
+    assert EEV not in office.subscribed_service_data_codes()
+
+    _report(bathroom, CompressorRunning=False)
+    await hass.async_block_till_done()
+    assert EEV not in bathroom.subscribed_service_data_codes()
+
+    assert await hass.config_entries.async_unload(outdoor.entry_id)
+    assert EEV not in bedroom.subscribed_service_data_codes()
+
+
+async def test_eev_from_before_the_demand_is_not_used(
+    hass: HomeAssistant, member: MemberFactory, freezer: FrozenDateTimeFactory
+):
+    """A position the member answered before its demand began is stale."""
+    outdoor, bedroom, bathroom, _ = await _three_heads(hass, member)
+    freezer.tick(timedelta(seconds=1))
+    _report(bathroom, CompressorRunning=False)
+    freezer.tick(timedelta(seconds=30))
+    _report(bathroom, CompressorRunning=True)
+    await hass.async_block_till_done()
+    estimate = outdoor.runtime_data.estimate
+    # No fresh EEV from the bathroom yet: the two served heads split evenly.
+    assert estimate.power[bedroom.airco_id_lower] == pytest.approx(250.0)
+    assert estimate.power[bathroom.airco_id_lower] == pytest.approx(250.0)
+
+
+async def test_eev_answered_together_with_the_demand_is_used(
+    hass: HomeAssistant, member: MemberFactory, freezer: FrozenDateTimeFactory
+):
+    """The answer is stamped before the listeners run, so it is slightly older."""
+    outdoor, bedroom, bathroom, _ = await _three_heads(hass, member)
+    _report(bathroom, CompressorRunning=False)
+    freezer.tick(timedelta(seconds=60))
+    assert bathroom.airco is not None
+    bathroom.airco.CompressorRunning = True
+    bathroom.airco.EevPosition = 15.0
+    bathroom.service_data._note_read(EEV, dt_util.utcnow())
+    freezer.tick(timedelta(milliseconds=5))
+    bathroom.async_update_listeners()
+    await hass.async_block_till_done()
+
+    estimate = outdoor.runtime_data.estimate
+    assert estimate.power[bedroom.airco_id_lower] == pytest.approx(400.0)
+    assert estimate.power[bathroom.airco_id_lower] == pytest.approx(100.0)
+
+
+@pytest.mark.parametrize("unload_announced", [True, False])
+async def test_eev_request_follows_a_reloaded_member(
+    hass: HomeAssistant, member: MemberFactory, unload_announced: bool
+):
+    """A reload brings a new coordinator, and the demand may still be there."""
+    outdoor, bedroom, bathroom, _ = await _three_heads(hass, member)
+    entry = bathroom.config_entry
+    assert entry is not None
+    reloaded = Device(
+        hass,
+        entry,
+        "Bathroom",
+        "127.0.0.1",
+        51443,
+        "device-id",
+        "operator-id",
+        bathroom.airco_id,
+    )
+    reloaded._api = bathroom._api
+    assert await reloaded.update()
+    reloaded.airco.Operation = True
+    reloaded.airco.CompressorRunning = True
+
+    if unload_announced:
+        notify_indoor_unit_changed(hass, entry.entry_id, None)
+        assert EEV not in bathroom.subscribed_service_data_codes()
+    notify_indoor_unit_changed(hass, entry.entry_id, reloaded)
+    await hass.async_block_till_done()
+    assert EEV not in bathroom.subscribed_service_data_codes()
+    assert EEV in reloaded.subscribed_service_data_codes()
+
+    _report(reloaded, EevPosition=15.0)
+    estimate = outdoor.runtime_data.estimate
+    assert estimate.power[bedroom.airco_id_lower] == pytest.approx(400.0)
+    assert estimate.power[bathroom.airco_id_lower] == pytest.approx(100.0)
+    await reloaded.async_shutdown()
+
+
+async def test_a_member_that_does_not_answer_is_unavailable(
+    hass: HomeAssistant, member: MemberFactory
+):
+    """Its share is not known, which is not the same as drawing nothing."""
+    outdoor, bedroom, bathroom, _ = await _three_heads(hass, member)
+    key = f"{bathroom.airco_id_lower}-estimated-power"
+    bathroom.last_update_success = False
+    bathroom.async_update_listeners()
+    await hass.async_block_till_done()
+    assert _state(hass, outdoor, "sensor", key) == STATE_UNAVAILABLE
+    assert EEV not in bathroom.subscribed_service_data_codes()
+    assert outdoor.runtime_data.estimate.power[bedroom.airco_id_lower] == pytest.approx(
+        500.0
+    )
+    energy = f"{bathroom.airco_id_lower}-estimated-energy"
+    assert _state(hass, outdoor, "sensor", energy) != STATE_UNAVAILABLE
+
+    bathroom.last_update_success = True
+    _report(bathroom, EevPosition=40.0)
+    await hass.async_block_till_done()
+    assert float(_state(hass, outdoor, "sensor", key)) == 200.0
+
+
+async def test_energy_meter_steps_are_split_by_the_shares(
+    hass: HomeAssistant, member: MemberFactory
+):
+    _meter(hass, ENERGY_METER, 10.0, "kWh")
+    outdoor, bedroom, bathroom, office = await _three_heads(
+        hass, member, **{CONF_ENERGY_SENSOR: ENERGY_METER}
+    )
+    _meter(hass, ENERGY_METER, 10.51, "kWh")
+    await hass.async_block_till_done()
+
+    energy = outdoor.runtime_data.estimate.energy
+    assert energy[bedroom.airco_id_lower] == pytest.approx(0.3)
+    assert energy[bathroom.airco_id_lower] == pytest.approx(0.2)
+    assert energy[office.airco_id_lower] == pytest.approx(0.01)
+    assert float(
+        _state(hass, outdoor, "sensor", f"{bedroom.airco_id_lower}-estimated-energy")
+    ) == pytest.approx(0.3)
+
+    # A meter reset only re-anchors.
+    _meter(hass, ENERGY_METER, 0.0, "kWh")
+    await hass.async_block_till_done()
+    assert energy[bedroom.airco_id_lower] == pytest.approx(0.3)
+
+
+async def test_energy_is_integrated_without_an_energy_meter(
+    hass: HomeAssistant, member: MemberFactory, freezer: FrozenDateTimeFactory
+):
+    outdoor, bedroom, _, office = await _three_heads(hass, member)
+    freezer.tick(timedelta(hours=1))
+    _meter(hass, POWER_METER, 510.5, "W")
+    await hass.async_block_till_done()
+
+    energy = outdoor.runtime_data.estimate.energy
+    assert energy[bedroom.airco_id_lower] == pytest.approx(0.3, rel=1e-3)
+    assert energy[office.airco_id_lower] == pytest.approx(0.01, rel=1e-3)
+
+
+async def test_a_kilowatt_meter_is_read_in_watts(
+    hass: HomeAssistant, member: MemberFactory
+):
+    outdoor, bedroom, _, _ = await _three_heads(hass, member)
+    _meter(hass, POWER_METER, 1.01, "kW")
+    await hass.async_block_till_done()
+    assert outdoor.runtime_data.estimate.power[bedroom.airco_id_lower] == pytest.approx(
+        600.0
+    )
+
+
+async def test_options_flow_sets_and_clears_the_estimate(
+    hass: HomeAssistant, member: MemberFactory
+):
+    outdoor, _, _, _ = await _three_heads(hass, member)
+    assert len(_estimate_ids(hass, outdoor)) == 7
+
+    result = await hass.config_entries.options.async_init(outdoor.entry_id)
+    assert result["step_id"] == "outdoor_unit"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_FAN_POWER_MIN: 10, CONF_FAN_POWER_MAX: 30}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    assert outdoor.runtime_data.estimate is None
+    assert _estimate_ids(hass, outdoor) == set()
+
+
+@pytest.mark.parametrize(
+    ("user_input", "errors"),
+    [
+        (
+            {
+                CONF_ENERGY_SENSOR: ENERGY_METER,
+                CONF_FAN_POWER_MIN: 10,
+                CONF_FAN_POWER_MAX: 30,
+            },
+            {CONF_POWER_SENSOR: "energy_needs_power"},
+        ),
+        (
+            {
+                CONF_POWER_SENSOR: POWER_METER,
+                CONF_FAN_POWER_MIN: 40,
+                CONF_FAN_POWER_MAX: 30,
+            },
+            {CONF_FAN_POWER_MAX: "fan_power_range"},
+        ),
+    ],
+)
+async def test_options_flow_rejects_what_cannot_work(
+    hass: HomeAssistant, member: MemberFactory, user_input, errors
+):
+    first_entry, _ = await member("Bedroom", "on_heat")
+    _meter(hass, POWER_METER, 100.0, "W")
+    _meter(hass, ENERGY_METER, 1.0, "kWh")
+    outdoor = await _outdoor(hass, first_entry)
+
+    result = await hass.config_entries.options.async_init(outdoor.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+
+
+async def test_options_flow_turns_the_estimate_on(
+    hass: HomeAssistant, member: MemberFactory
+):
+    first_entry, first = await member("Bedroom", "on_heat")
+    _meter(hass, POWER_METER, 100.0, "W")
+    outdoor = await _outdoor(hass, first_entry)
+
+    result = await hass.config_entries.options.async_init(outdoor.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_POWER_SENSOR: POWER_METER,
+            CONF_FAN_POWER_MIN: 10,
+            CONF_FAN_POWER_MAX: 30,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    assert outdoor.runtime_data.estimate is not None
+    assert _estimate_ids(hass, outdoor) == {
+        f"{DOMAIN}-outdoor-{outdoor.entry_id}-{first.airco_id_lower}-estimated-power",
+        f"{DOMAIN}-outdoor-{outdoor.entry_id}-{first.airco_id_lower}-estimated-energy",
+        f"{DOMAIN}-outdoor-{outdoor.entry_id}-unassigned-power",
+    }
+
+
 async def test_members_become_children_of_the_outdoor_unit(
     hass: HomeAssistant, member: MemberFactory
 ):
@@ -829,7 +1184,8 @@ async def test_outdoor_unit_flow_creates_an_entry(
         CONF_ENTRY_TYPE: ENTRY_TYPE_OUTDOOR_UNIT,
         CONF_MEMBERS: [bedroom.entry_id, bathroom.entry_id],
     }
-    assert not WfRacConfigFlow.async_supports_options_flow(result["result"])
+    # Its options are the meter for the per-member estimate (#509).
+    assert WfRacConfigFlow.async_supports_options_flow(result["result"])
 
 
 async def test_outdoor_unit_name_is_suggested_in_the_users_language(
