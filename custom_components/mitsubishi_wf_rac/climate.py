@@ -841,7 +841,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
             if eligible:
                 return {}
             feed.half_step = None
-            return {AirconCommands.PresetTemp: setpoint + 1}
+            return {AirconCommands.PresetTemp: setpoint + 0.5}
         if feed.half_step is None and eligible and setpoint % 1:
             feed.half_step = float(math.floor(setpoint))
             return {AirconCommands.PresetTemp: feed.half_step}
@@ -861,11 +861,12 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         The step only holds while the unit reports exactly the whole degree it
         was given: any other setpoint was set from the app or the remote, and
         is shown as it is. It also only holds while a room temperature is fed
-        in cooling, heating or drying - when that stops, the unit would have
-        rounded the half up, so that is what is written; and when it starts
-        under a half-degree setpoint, the setpoint is rewritten as the whole
-        degree below. Neither happens while the unit is off, and the first
-        waits for the feed's own decision after a restart. Both go through the command queue like any other
+        in cooling, heating or drying - when that stops, the half itself is
+        written, so the setpoint stays what was asked for and the unit does
+        its own rounding; and when it starts under a half-degree setpoint, the
+        setpoint is rewritten as the whole degree below. Neither happens while
+        the unit is off, and the first waits for the feed's own decision after
+        a restart. Both go through the command queue like any other
         setpoint write, and are not repeated while one is in flight.
         """
         if self._half_writes:
@@ -890,7 +891,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         regulates = self._feed_regulates(mode)
         if feed.half_step is not None:
             if not regulates and self._half_feed_settled:
-                self._write_half_step(setpoint + 1)
+                self._write_half_step(setpoint + 0.5)
         elif regulates and setpoint % 1:
             feed.half_step = float(math.floor(setpoint))
             self._write_half_step(feed.half_step)

@@ -358,7 +358,7 @@ async def test_the_offset_is_applied_before_the_half_is_split_off(device):
     assert entity.target_temperature == 23.5
 
 
-async def test_the_end_of_the_feed_writes_the_next_whole_degree(device):
+async def test_the_end_of_the_feed_writes_the_half_itself(device):
     _unit(device, HVACMode.COOL, 21)
     _feed(device)
     entity = _entity(device)
@@ -371,15 +371,36 @@ async def test_the_end_of_the_feed_writes_the_next_whole_degree(device):
     await _settle(device)
 
     sent = device.async_queue_command.call_args.args[0]
-    assert sent == {AirconCommands.PresetTemp: 23}
-    # The unit now reports 23: the step is gone and the card shows it.
-    _unit(device, HVACMode.COOL, 23)
+    assert sent == {AirconCommands.PresetTemp: 22.5}
+    _unit(device, HVACMode.COOL, 22.5)
     entity._reconcile_half_step()
     assert device.external_temperature.half_step is None
     assert _fed(device) is None
 
 
-async def test_switching_to_auto_writes_the_next_whole_degree(device):
+async def test_a_feed_that_drops_out_and_returns_keeps_the_setpoint(device):
+    """A source that is gone for a moment must not change what was asked for."""
+
+    async def unit_applies(params):
+        device.airco.PresetTemp = params[AirconCommands.PresetTemp]
+
+    device.async_queue_command.side_effect = unit_applies
+    _unit(device, HVACMode.HEAT, 21)
+    _feed(device)
+    entity = _entity(device)
+    await entity.async_set_temperature(temperature=20.5)
+
+    for room, sent in ((None, 20.5), (20.0, 20)):
+        _feed(device, room)
+        entity._reconcile_half_step()
+        await _settle(device)
+        assert device.airco.PresetTemp == sent
+        entity._update_state()
+        assert entity.target_temperature == 20.5
+    assert _fed(device) == 19.5
+
+
+async def test_switching_to_auto_writes_the_half_itself(device):
     _unit(device, HVACMode.HEAT, 21)
     _feed(device)
     entity = _entity(device)
@@ -391,7 +412,7 @@ async def test_switching_to_auto_writes_the_next_whole_degree(device):
     await _settle(device)
 
     assert device.async_queue_command.call_args.args[0] == {
-        AirconCommands.PresetTemp: 23
+        AirconCommands.PresetTemp: 22.5
     }
     assert _fed(device) == 20.0
 
@@ -472,7 +493,7 @@ async def test_a_unit_that_is_off_gets_no_write_and_keeps_the_step(device):
     assert device.external_temperature.half_step == 22
 
 
-async def test_turning_on_without_a_feed_carries_the_next_whole_degree(device):
+async def test_turning_on_without_a_feed_carries_the_half_itself(device):
     _unit(device, HVACMode.COOL, 22, on=False)
     device.external_temperature.half_step = 22
     entity = _entity(device)
@@ -481,7 +502,7 @@ async def test_turning_on_without_a_feed_carries_the_next_whole_degree(device):
 
     assert device.async_queue_command.call_args.args[0] == {
         AirconCommands.Operation: True,
-        AirconCommands.PresetTemp: 23,
+        AirconCommands.PresetTemp: 22.5,
     }
     assert device.external_temperature.half_step is None
 
@@ -509,7 +530,7 @@ async def test_a_mode_change_carries_the_setpoint_itself(device):
     await entity.async_set_hvac_mode(HVACMode.AUTO)
 
     sent = device.async_queue_command.call_args.args[0]
-    assert sent[AirconCommands.PresetTemp] == 23
+    assert sent[AirconCommands.PresetTemp] == 22.5
     device.async_queue_command.assert_awaited_once()
 
 
@@ -560,7 +581,7 @@ async def test_a_restored_step_waits_for_a_source_that_has_not_reported(device):
         entity._handle_external_temperature_source_change(None)
         await _settle(device)
         assert device.async_queue_command.call_args.args[0] == {
-            AirconCommands.PresetTemp: 23
+            AirconCommands.PresetTemp: 22.5
         }
     finally:
         entity._call_on_remove_callbacks()
