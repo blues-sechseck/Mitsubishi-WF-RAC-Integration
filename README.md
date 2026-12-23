@@ -456,7 +456,13 @@ outdoor_unit: 0123456789abcdef0123456789abcdef  # optional: device id of the out
 
 Without `outdoor_unit` the card uses the first outdoor unit it finds.
 
-A switch at the top of the card changes to the refrigerant circuit: the compressor, four-way valve and coils drawn with live readings, and the expansion valve (EEV) and indoor coil of every indoor unit. Set `view: circuit` to start there; the default is `overview`. The EEV and indoor coil sensors are disabled by default, so enable them on the indoor units to see those points.
+A switch at the top of the card changes to the refrigerant circuit: the compressor, four-way valve and coils drawn with live readings, and the expansion valve (EEV) and indoor coil of every indoor unit. Set `view: circuit` to start there; the default is `overview`. The button beside the switch opens the current view enlarged. The EEV and indoor coil sensors are disabled by default, so enable them on the indoor units to see those points.
+
+# Power and energy per indoor unit
+
+Every indoor unit of a multi-split reports the whole outdoor unit's consumption, so the units' own counters cannot tell them apart. With a power meter on the outdoor unit's supply, the integration can estimate each indoor unit's share. Open **Configure** on the outdoor unit and select the meter's power sensor, and its energy sensor if it has one.
+
+An indoor unit that is off gets nothing. One that is on without compressor demand gets its fan's power. The rest is split between the units with demand by the position of their expansion valves. **This is an estimate**, because the valve position only stands in for the refrigerant flow. An indoor unit that does not answer shows as unavailable, and its share goes to the others until it is back.
 
 ## Indoor temperature override
 
