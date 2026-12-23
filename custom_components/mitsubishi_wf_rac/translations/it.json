@@ -248,7 +248,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Unità esterna",
+        "description": "Facoltativo: una stima della potenza e dell'energia di ogni unità interna, ripartita da un contatore sull'unità esterna. Le unità interne spente non ricevono nulla, quelle accese ma non servite dal compressore ricevono la potenza della loro ventola, e il resto va alle unità servite in base alla posizione della valvola di espansione. È una stima: la posizione della valvola rappresenta la portata di refrigerante. Lascia vuoto il sensore di potenza per disattivarla; le sue entità vengono allora rimosse.",
+        "data": {
+          "power_sensor": "Sensore di potenza dell'unità esterna",
+          "energy_sensor": "Sensore di energia dell'unità esterna",
+          "fan_power_min": "Potenza della ventola a riposo, velocità minima",
+          "fan_power_max": "Potenza della ventola a riposo, velocità massima"
+        },
+        "data_description": {
+          "power_sensor": "Un contatore sull'alimentazione dell'unità esterna, in W o kW. Necessario per la stima.",
+          "energy_sensor": "Facoltativo. Se presente, l'energia di ogni unità interna viene ripartita da questo contatore e la somma vi corrisponde; altrimenti viene integrata la potenza stimata.",
+          "fan_power_min": "Potenza di un'unità interna accesa ma non servita dal compressore, alla velocità minima della ventola. Il valore predefinito viene dall'intervallo di una scheda tecnica della SRK25ZS-WF, non da una misura.",
+          "fan_power_max": "Lo stesso alla velocità massima. Auto conta come il centro dell'intervallo."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Un sensore di energia richiede anche un sensore di potenza.",
+      "fan_power_range": "Il valore della velocità massima non può essere inferiore a quello della minima."
     }
   },
   "exceptions": {
@@ -429,6 +449,15 @@
       },
       "last_defrost": {
         "name": "Ultimo sbrinamento"
+      },
+      "estimated_power": {
+        "name": "{member} potenza stimata"
+      },
+      "estimated_energy": {
+        "name": "{member} energia stimata"
+      },
+      "unassigned_power": {
+        "name": "Potenza non assegnata"
       }
     },
     "update": {

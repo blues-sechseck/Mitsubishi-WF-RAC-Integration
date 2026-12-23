@@ -248,7 +248,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Āra bloks",
+        "description": "Neobligāti: katra iekštelpu bloka jaudas un enerģijas aplēse, kas sadalīta no āra bloka skaitītāja. Izslēgtiem iekštelpu blokiem netiek piešķirts nekas, ieslēgtiem, bet kompresora neapkalpotiem – to ventilatora jauda, un pārējais tiek sadalīts apkalpotajiem blokiem pēc izplešanās vārsta pozīcijas. Tā ir aplēse: vārsta pozīcija aizstāj aukstumaģenta plūsmu. Atstājiet jaudas sensoru tukšu, lai to izslēgtu; tad tās entītijas tiek noņemtas.",
+        "data": {
+          "power_sensor": "Āra bloka jaudas sensors",
+          "energy_sensor": "Āra bloka enerģijas sensors",
+          "fan_power_min": "Neapkalpota bloka ventilatora jauda, zemākais ātrums",
+          "fan_power_max": "Neapkalpota bloka ventilatora jauda, augstākais ātrums"
+        },
+        "data_description": {
+          "power_sensor": "Skaitītājs, kas mēra āra bloka barošanu, W vai kW. Nepieciešams aplēsei.",
+          "energy_sensor": "Neobligāti. Ar to katra iekštelpu bloka enerģija tiek sadalīta no šī skaitītāja, un to summa ar to sakrīt; bez tā tiek integrēta aplēstā jauda.",
+          "fan_power_min": "Ieslēgta, bet kompresora neapkalpota iekštelpu bloka jauda zemākajā ventilatora ātrumā. Noklusējuma vērtība ņemta no SRK25ZS-WF datu lapas diapazona, nevis izmērīta.",
+          "fan_power_max": "Tas pats augstākajā ventilatora ātrumā. Automātiskais režīms tiek uzskatīts par diapazona vidu."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Enerģijas sensoram ir vajadzīgs arī jaudas sensors.",
+      "fan_power_range": "Augstākā ātruma vērtība nedrīkst būt mazāka par zemākā."
     }
   },
   "exceptions": {
@@ -429,6 +449,15 @@
       },
       "last_defrost": {
         "name": "Pēdējā atsaldēšana"
+      },
+      "estimated_power": {
+        "name": "{member} aplēstā jauda"
+      },
+      "estimated_energy": {
+        "name": "{member} aplēstā enerģija"
+      },
+      "unassigned_power": {
+        "name": "Nepiešķirtā jauda"
       }
     },
     "update": {

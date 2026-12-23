@@ -248,7 +248,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Jednostka zewnętrzna",
+        "description": "Opcjonalnie: oszacowanie mocy i energii każdej jednostki wewnętrznej, rozdzielone z licznika na jednostce zewnętrznej. Wyłączone jednostki wewnętrzne nie dostają nic, włączone, ale nieobsługiwane przez sprężarkę dostają moc swojego wentylatora, a reszta przypada obsługiwanym jednostkom według położenia zaworu rozprężnego. To oszacowanie: położenie zaworu zastępuje przepływ czynnika chłodniczego. Pozostaw czujnik mocy pusty, aby je wyłączyć; jego encje zostaną wtedy usunięte.",
+        "data": {
+          "power_sensor": "Czujnik mocy jednostki zewnętrznej",
+          "energy_sensor": "Czujnik energii jednostki zewnętrznej",
+          "fan_power_min": "Moc wentylatora w spoczynku, najniższy bieg",
+          "fan_power_max": "Moc wentylatora w spoczynku, najwyższy bieg"
+        },
+        "data_description": {
+          "power_sensor": "Licznik na zasilaniu jednostki zewnętrznej, w W lub kW. Wymagany do oszacowania.",
+          "energy_sensor": "Opcjonalnie. Z nim energia każdej jednostki wewnętrznej jest rozdzielana z tego licznika, a ich suma się z nim zgadza; bez niego całkowana jest oszacowana moc.",
+          "fan_power_min": "Moc jednostki wewnętrznej, która jest włączona, ale nieobsługiwana przez sprężarkę, na najniższym biegu wentylatora. Wartość domyślna pochodzi z zakresu w karcie danych SRK25ZS-WF, a nie z pomiaru.",
+          "fan_power_max": "To samo na najwyższym biegu wentylatora. Tryb automatyczny liczy się jako środek zakresu."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Czujnik energii wymaga także czujnika mocy.",
+      "fan_power_range": "Wartość dla najwyższego biegu nie może być mniejsza niż dla najniższego."
     }
   },
   "exceptions": {
@@ -429,6 +449,15 @@
       },
       "last_defrost": {
         "name": "Ostatnie odszranianie"
+      },
+      "estimated_power": {
+        "name": "{member} szacowana moc"
+      },
+      "estimated_energy": {
+        "name": "{member} szacowana energia"
+      },
+      "unassigned_power": {
+        "name": "Nieprzypisana moc"
       }
     },
     "update": {

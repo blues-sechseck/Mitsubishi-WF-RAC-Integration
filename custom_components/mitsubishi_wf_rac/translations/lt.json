@@ -301,7 +301,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Išorinis blokas",
+        "description": "Neprivaloma: kiekvieno vidinio bloko galios ir energijos įvertis, paskirstytas pagal išorinio bloko skaitiklį. Išjungtiems vidiniams blokams nepriskiriama nieko, įjungtiems, bet kompresoriaus neaptarnaujamiems – jų ventiliatoriaus galia, o likusi dalis paskirstoma aptarnaujamiems blokams pagal išsiplėtimo vožtuvo padėtį. Tai tik įvertis: vožtuvo padėtis atstoja šaltnešio srautą. Palikite galios jutiklį tuščią, kad išjungtumėte; tada jo objektai pašalinami.",
+        "data": {
+          "power_sensor": "Išorinio bloko galios jutiklis",
+          "energy_sensor": "Išorinio bloko energijos jutiklis",
+          "fan_power_min": "Neaptarnaujamo bloko ventiliatoriaus galia, mažiausias greitis",
+          "fan_power_max": "Neaptarnaujamo bloko ventiliatoriaus galia, didžiausias greitis"
+        },
+        "data_description": {
+          "power_sensor": "Išorinio bloko maitinimą matuojantis skaitiklis, W arba kW. Būtinas įverčiui.",
+          "energy_sensor": "Neprivaloma. Su juo kiekvieno vidinio bloko energija paskirstoma pagal šį skaitiklį ir jų suma su juo sutampa; be jo integruojama įvertinta galia.",
+          "fan_power_min": "Įjungto, bet kompresoriaus neaptarnaujamo vidinio bloko galia mažiausiu ventiliatoriaus greičiu. Numatytoji reikšmė paimta iš SRK25ZS-WF techninių duomenų lapo intervalo, o ne išmatuota.",
+          "fan_power_max": "Tas pats didžiausiu ventiliatoriaus greičiu. Automatinis režimas laikomas intervalo viduriu."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Energijos jutikliui reikia ir galios jutiklio.",
+      "fan_power_range": "Didžiausio greičio reikšmė negali būti mažesnė už mažiausio."
     }
   },
   "entity": {
@@ -546,6 +566,15 @@
       },
       "last_defrost": {
         "name": "Paskutinis atitirpinimas"
+      },
+      "estimated_power": {
+        "name": "{member} įvertinta galia"
+      },
+      "estimated_energy": {
+        "name": "{member} įvertinta energija"
+      },
+      "unassigned_power": {
+        "name": "Nepriskirta galia"
       }
     },
     "binary_sensor": {

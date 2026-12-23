@@ -248,7 +248,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Unité extérieure",
+        "description": "Facultatif : une estimation de la puissance et de l'énergie de chaque unité intérieure, répartie à partir d'un compteur sur l'unité extérieure. Les unités intérieures éteintes ne reçoivent rien, celles qui sont allumées sans être alimentées par le compresseur reçoivent la puissance de leur ventilateur, et le reste revient aux unités alimentées selon la position du détendeur. C'est une estimation : la position du détendeur représente le débit de fluide frigorigène. Laissez le capteur de puissance vide pour la désactiver ; ses entités sont alors supprimées.",
+        "data": {
+          "power_sensor": "Capteur de puissance de l'unité extérieure",
+          "energy_sensor": "Capteur d'énergie de l'unité extérieure",
+          "fan_power_min": "Puissance du ventilateur au repos, vitesse la plus basse",
+          "fan_power_max": "Puissance du ventilateur au repos, vitesse la plus élevée"
+        },
+        "data_description": {
+          "power_sensor": "Un compteur sur l'alimentation de l'unité extérieure, en W ou kW. Nécessaire pour l'estimation.",
+          "energy_sensor": "Facultatif. Avec lui, l'énergie de chaque unité intérieure est répartie à partir de ce compteur et leur somme lui correspond ; sans lui, la puissance estimée est intégrée.",
+          "fan_power_min": "Puissance d'une unité intérieure allumée mais non alimentée par le compresseur, à la vitesse de ventilateur la plus basse. La valeur par défaut vient de la plage d'une fiche technique de la SRK25ZS-WF, pas d'une mesure.",
+          "fan_power_max": "La même chose à la vitesse la plus élevée. Auto compte comme le milieu de la plage."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Un capteur d'énergie nécessite aussi un capteur de puissance.",
+      "fan_power_range": "La valeur de la vitesse la plus élevée ne doit pas être inférieure à celle de la plus basse."
     }
   },
   "exceptions": {
@@ -429,6 +449,15 @@
       },
       "last_defrost": {
         "name": "Dernier dégivrage"
+      },
+      "estimated_power": {
+        "name": "{member} puissance estimée"
+      },
+      "estimated_energy": {
+        "name": "{member} énergie estimée"
+      },
+      "unassigned_power": {
+        "name": "Puissance non attribuée"
       }
     },
     "update": {

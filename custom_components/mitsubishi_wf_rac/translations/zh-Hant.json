@@ -301,7 +301,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "室外機",
+        "description": "選填:根據室外機上的電表,估算每台室內機的功率和用電量。關閉的室內機不分配,已開啟但壓縮機未供給的室內機以其風扇功率計算,其餘部分依膨脹閥開度分配給正在供給的室內機。這只是估算:閥門開度用來代表冷媒流量。將功率感測器留空即可關閉此功能,相關實體會隨之移除。",
+        "data": {
+          "power_sensor": "室外機功率感測器",
+          "energy_sensor": "室外機電量感測器",
+          "fan_power_min": "待機風扇功率,最低段",
+          "fan_power_max": "待機風扇功率,最高段"
+        },
+        "data_description": {
+          "power_sensor": "測量室外機供電的電表,單位為 W 或 kW。估算時必填。",
+          "energy_sensor": "選填。設定後,每台室內機的用電量由此電表分配,總和與電表一致;未設定時,對估算功率進行積分。",
+          "fan_power_min": "已開啟但壓縮機未供給的室內機在最低風速段的功率。預設值取自 SRK25ZS-WF 規格表中的範圍,並非實測。",
+          "fan_power_max": "最高風速段的同一數值。自動風速以範圍的中間值計算。"
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "使用電量感測器時也需要功率感測器。",
+      "fan_power_range": "最高段的值不能低於最低段。"
     }
   },
   "entity": {
@@ -546,6 +566,15 @@
       },
       "last_defrost": {
         "name": "上次除霜"
+      },
+      "estimated_power": {
+        "name": "{member} 估算功率"
+      },
+      "estimated_energy": {
+        "name": "{member} 估算用電量"
+      },
+      "unassigned_power": {
+        "name": "未分配功率"
       }
     },
     "binary_sensor": {

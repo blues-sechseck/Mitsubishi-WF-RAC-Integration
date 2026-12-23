@@ -248,7 +248,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Utomhusenhet",
+        "description": "Valfritt: en uppskattning av varje inomhusenhets effekt och energi, fördelad från en mätare på utomhusenheten. Avstängda inomhusenheter får ingenting, enheter som är på men inte betjänas av kompressorn får sin fläkts effekt, och resten går till de betjänade enheterna efter expansionsventilens läge. Det är en uppskattning: ventilläget står för köldmedieflödet. Lämna effektsensorn tom för att stänga av den; dess entiteter tas då bort.",
+        "data": {
+          "power_sensor": "Utomhusenhetens effektsensor",
+          "energy_sensor": "Utomhusenhetens energisensor",
+          "fan_power_min": "Fläkteffekt i vila, lägsta steget",
+          "fan_power_max": "Fläkteffekt i vila, högsta steget"
+        },
+        "data_description": {
+          "power_sensor": "En mätare på utomhusenhetens matning, i W eller kW. Krävs för uppskattningen.",
+          "energy_sensor": "Valfritt. Med den fördelas varje inomhusenhets energi från den här mätaren, så att summan stämmer med den; utan den integreras den uppskattade effekten.",
+          "fan_power_min": "Effekten hos en inomhusenhet som är på men inte betjänas av kompressorn, på lägsta fläktsteget. Standardvärdet kommer från intervallet i ett datablad för SRK25ZS-WF, inte från en mätning.",
+          "fan_power_max": "Samma sak på högsta fläktsteget. Auto räknas som mitten av intervallet."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "En energisensor behöver också en effektsensor.",
+      "fan_power_range": "Värdet för högsta steget får inte vara lägre än för det lägsta."
     }
   },
   "exceptions": {
@@ -429,6 +449,15 @@
       },
       "last_defrost": {
         "name": "Senaste avfrostning"
+      },
+      "estimated_power": {
+        "name": "{member} uppskattad effekt"
+      },
+      "estimated_energy": {
+        "name": "{member} uppskattad energi"
+      },
+      "unassigned_power": {
+        "name": "Ej tilldelad effekt"
       }
     },
     "update": {
