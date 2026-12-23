@@ -248,7 +248,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Dış ünite",
+        "description": "İsteğe bağlı: her iç ünitenin gücü ve enerjisi için, dış ünitedeki bir sayaçtan paylaştırılan bir tahmin. Kapalı iç ünitelere pay verilmez, açık olup kompresörün beslemediği üniteler fanlarının gücünü alır, kalan kısım ise genleşme valfi konumuna göre beslenen ünitelere dağıtılır. Bu bir tahmindir: valf konumu soğutucu akışkan debisinin yerine kullanılır. Kapatmak için güç sensörünü boş bırakın; bu durumda varlıkları kaldırılır.",
+        "data": {
+          "power_sensor": "Dış ünite güç sensörü",
+          "energy_sensor": "Dış ünite enerji sensörü",
+          "fan_power_min": "Boşta fan gücü, en düşük kademe",
+          "fan_power_max": "Boşta fan gücü, en yüksek kademe"
+        },
+        "data_description": {
+          "power_sensor": "Dış ünitenin beslemesini W veya kW olarak ölçen bir sayaç. Tahmin için gereklidir.",
+          "energy_sensor": "İsteğe bağlı. Seçilirse her iç ünitenin enerjisi bu sayaçtan paylaştırılır ve toplamları sayaca eşit olur; seçilmezse tahmini gücün integrali alınır.",
+          "fan_power_min": "Açık olup kompresörün beslemediği bir iç ünitenin en düşük fan kademesindeki gücü. Varsayılan değer SRK25ZS-WF teknik veri sayfasındaki aralıktan alınmıştır, ölçüm değildir.",
+          "fan_power_max": "En yüksek fan kademesinde aynı değer. Otomatik, aralığın ortası sayılır."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Enerji sensörü için güç sensörü de gerekir.",
+      "fan_power_range": "En yüksek kademenin değeri en düşük kademeninkinden küçük olamaz."
     }
   },
   "exceptions": {
@@ -429,6 +449,15 @@
       },
       "last_defrost": {
         "name": "Son buz çözme"
+      },
+      "estimated_power": {
+        "name": "{member} tahmini güç"
+      },
+      "estimated_energy": {
+        "name": "{member} tahmini enerji"
+      },
+      "unassigned_power": {
+        "name": "Atanmamış güç"
       }
     },
     "update": {

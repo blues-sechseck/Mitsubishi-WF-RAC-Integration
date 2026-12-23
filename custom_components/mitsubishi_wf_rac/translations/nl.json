@@ -301,7 +301,27 @@
             }
           }
         }
+      },
+      "outdoor_unit": {
+        "title": "Buitenunit",
+        "description": "Optioneel: een schatting van het vermogen en de energie per binnenunit, verdeeld vanuit een meter op de buitenunit. Binnenunits die uit staan krijgen niets, units die aan staan maar niet door de compressor worden bediend krijgen het vermogen van hun ventilator, en de rest gaat naar de bediende units op basis van de stand van het expansieventiel. Het is een schatting: de stand van het ventiel staat voor de koudemiddelstroom. Laat de vermogenssensor leeg om dit uit te schakelen; de entiteiten ervan worden dan verwijderd.",
+        "data": {
+          "power_sensor": "Vermogenssensor van de buitenunit",
+          "energy_sensor": "Energiesensor van de buitenunit",
+          "fan_power_min": "Ventilatorvermogen in rust, laagste stand",
+          "fan_power_max": "Ventilatorvermogen in rust, hoogste stand"
+        },
+        "data_description": {
+          "power_sensor": "Een meter op de voeding van de buitenunit, in W of kW. Nodig voor de schatting.",
+          "energy_sensor": "Optioneel. Hiermee wordt de energie per binnenunit vanuit deze meter verdeeld, zodat de som ermee overeenkomt; zonder deze sensor wordt het geschatte vermogen geïntegreerd.",
+          "fan_power_min": "Vermogen van een binnenunit die aan staat maar niet door de compressor wordt bediend, in de laagste ventilatorstand. De standaardwaarde komt uit het bereik in een specificatieblad van de SRK25ZS-WF, niet uit een meting.",
+          "fan_power_max": "Hetzelfde in de hoogste ventilatorstand. Auto telt als het midden van het bereik."
+        }
       }
+    },
+    "error": {
+      "energy_needs_power": "Een energiesensor heeft ook een vermogenssensor nodig.",
+      "fan_power_range": "De waarde voor de hoogste stand mag niet lager zijn dan die voor de laagste."
     }
   },
   "entity": {
@@ -546,6 +566,15 @@
       },
       "last_defrost": {
         "name": "Laatste ontdooiing"
+      },
+      "estimated_power": {
+        "name": "{member} geschat vermogen"
+      },
+      "estimated_energy": {
+        "name": "{member} geschatte energie"
+      },
+      "unassigned_power": {
+        "name": "Niet-toegewezen vermogen"
       }
     },
     "binary_sensor": {
