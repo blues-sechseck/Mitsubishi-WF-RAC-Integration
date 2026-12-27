@@ -446,7 +446,7 @@ runs from the outdoor unit to every indoor unit: it moves while that indoor unit
 compressor, is dashed amber while the unit waits for the outdoor unit, and is thin and grey while
 the unit is off. Tap a box to open its more-info dialog.
 
-The card loads by itself. You do not need to add a resource. Add it from the dashboard editor, or in YAML:
+The card loads by itself. You do not need to add a resource. **Reload the browser page or restart the app once after the update**, because an open page does not pick up new cards. Then edit a dashboard, add a card, open the **By card** tab and search for *Mitsubishi WF-RAC system*. Or add it in YAML:
 
 ```yaml
 type: custom:mitsubishi-wf-rac-system-card
