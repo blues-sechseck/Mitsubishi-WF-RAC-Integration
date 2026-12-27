@@ -261,6 +261,7 @@ function buildModel(hass, config, view) {
         climate: climate || "",
         mode: formatState(hass, climate),
         off: Boolean(climateState) && climateState.state === "off",
+        fanOnly: Boolean(climateState) && climateState.state === "fan_only",
         current: formatAttribute(hass, climate, "current_temperature"),
         target: formatAttribute(hass, climate, "temperature"),
         demand: isOn(hass, demand),
@@ -819,14 +820,17 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     const state = running ? "run" : "idle";
     // Role of each line: the hot gas side is the compressor discharge and,
     // while heating, the gas line to the indoor units; the cold side is the
-    // suction. The liquid line keeps its own colour either way.
+    // suction. The liquid line keeps its own colour up to the EEV; behind it
+    // the refrigerant is cold, on the outdoor side while heating and on the
+    // indoor side while cooling.
     const role = (hot) => (heating || cooling ? (hot ? "hot" : "cold") : "neutral");
     const roles = {
       D: role(true),
       S: role(false),
       C: role(cooling),
       E: role(heating),
-      L: heating || cooling ? "liq" : "neutral",
+      LO: heating ? "cold" : cooling ? "liq" : "neutral",
+      LI: heating ? "liq" : cooling ? "cold" : "neutral",
     };
 
     // The beads run faster the harder the compressor works, the rotor too.
@@ -953,10 +957,10 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
     // The liquid line from the outdoor coil passes over the gas header if
     // that reaches down past it.
     const overGas = gasY(count - 1) > LIQUID_OUT ? [[GAS_X, LIQUID_OUT]] : [];
-    pipe([[COIL_X, 130], [COIL_X, LIQUID_OUT], [LIQ_X, LIQUID_OUT]], roles.L, state, heating, overGas);
+    pipe([[COIL_X, 130], [COIL_X, LIQUID_OUT], [LIQ_X, LIQUID_OUT]], roles.LO, state, heating, overGas);
     const memberMode = (member) => (member.waiting ? "wait" : running ? (member.demand ? "run" : "dim") : "idle");
     header(GAS_X, 24, members.map((m, i) => ({ y: gasY(i), mode: memberMode(m) })), roles.E, cooling);
-    header(LIQ_X, LIQUID_OUT, members.map((m, i) => ({ y: liqY(i), mode: memberMode(m) })), roles.L, heating);
+    header(LIQ_X, LIQUID_OUT, members.map((m, i) => ({ y: liqY(i), mode: memberMode(m) })), roles.LO, heating);
 
     coil(COIL_X, 40, 130, heating ? "cold" : cooling ? "hot" : "neutral");
     // Air arrows on the outside of the coil.
@@ -1001,7 +1005,8 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       const liquidSpan = [Math.min(liqY(0), LIQUID_OUT), Math.max(liqY(count - 1), LIQUID_OUT)];
       const overLiquid = gasY(i) > liquidSpan[0] && gasY(i) < liquidSpan[1] ? [[LIQ_X, gasY(i)]] : [];
       pipe([[GAS_X, gasY(i)], [IN_X, gasY(i)]], roles.E, mode, cooling, overLiquid);
-      pipe([[LIQ_X, liqY(i)], [IN_X, liqY(i)]], roles.L, mode, heating);
+      pipe([[LIQ_X, liqY(i)], [EEV_X, liqY(i)]], roles.LO, mode, heating);
+      pipe([[EEV_X, liqY(i)], [IN_X, liqY(i)]], roles.LI, mode, heating);
       // The coil runs from the gas line's end to the liquid line's end.
       coil(IN_X, gasY(i), liqY(i), heating ? "hot" : cooling ? "cold" : "neutral");
       const ex = EEV_X;
@@ -1024,7 +1029,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
       value(IN_X + 14, cy + 12, data.coil, "start", t.coil);
       if (data.superheat) value(316, cy + 54, data.superheat, "start", "", { class: "sub" });
 
-      const fan = svgEl("g", { class: `fan${serving ? " spin" : ""}`, transform: `translate(464 ${cy + 4})` });
+      const fan = svgEl("g", { class: `fan${serving || member.fanOnly ? " spin" : ""}`, transform: `translate(464 ${cy + 4})` });
       if (member.climate) fan.setAttribute("data-entity", member.climate);
       fan.append(svgEl("circle", { class: "part", r: 15 }));
       const blades = svgEl("g", { class: "blades" });
