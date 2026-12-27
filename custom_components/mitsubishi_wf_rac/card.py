@@ -38,59 +38,59 @@ _README = "https://github.com/blues-sechseck/Mitsubishi-WF-RAC-Integration#syste
 NOTICE: dict[str, tuple[str, str]] = {
     "en": (
         "New: system card for your multi-split",
-        'The Mitsubishi WF-RAC integration now includes a dashboard card that shows the outdoor unit with its indoor units, and the refrigerant circuit with live readings. To add it, edit a dashboard, add a card and search for "Mitsubishi WF-RAC system". [How to set it up]({url})',
+        'The Mitsubishi WF-RAC integration now includes a dashboard card that shows the outdoor unit with its indoor units, and the refrigerant circuit with live readings. To add it, reload the page or restart the app once, edit a dashboard, add a card and search for "Mitsubishi WF-RAC system" under "By card". [How to set it up]({url})',
     ),
     "de": (
         "Neu: Systemkarte für deine Multi-Split",
-        "Die Mitsubishi-WF-RAC-Integration bringt jetzt eine Dashboard-Karte mit. Sie zeigt die Außeneinheit mit ihren Innengeräten und den Kältekreis mit Live-Werten. Zum Hinzufügen ein Dashboard bearbeiten, eine Karte hinzufügen und nach „Mitsubishi WF-RAC system“ suchen. [Einrichtung]({url})",
+        "Die Mitsubishi-WF-RAC-Integration bringt jetzt eine Dashboard-Karte mit. Sie zeigt die Außeneinheit mit ihren Innengeräten und den Kältekreis mit Live-Werten. Zum Hinzufügen einmal die Seite neu laden oder die App neu starten, ein Dashboard bearbeiten, eine Karte hinzufügen und unter „Nach Karte“ nach „Mitsubishi WF-RAC system“ suchen. [Einrichtung]({url})",
     ),
     "es": (
         "Nuevo: tarjeta del sistema para tu multi-split",
-        "La integración Mitsubishi WF-RAC incluye ahora una tarjeta de panel que muestra la unidad exterior con sus unidades interiores y el circuito frigorífico con valores en directo. Para añadirla, edita un panel, añade una tarjeta y busca «Mitsubishi WF-RAC system». [Cómo configurarla]({url})",
+        "La integración Mitsubishi WF-RAC incluye ahora una tarjeta de panel que muestra la unidad exterior con sus unidades interiores y el circuito frigorífico con valores en directo. Para añadirla, recarga la página o reinicia la aplicación una vez, edita un panel, añade una tarjeta y busca «Mitsubishi WF-RAC system» en «Por tarjeta». [Cómo configurarla]({url})",
     ),
     "fr": (
         "Nouveau : carte système pour votre multi-split",
-        "L'intégration Mitsubishi WF-RAC comprend désormais une carte de tableau de bord qui affiche l'unité extérieure avec ses unités intérieures, ainsi que le circuit frigorifique avec les valeurs en direct. Pour l'ajouter, modifiez un tableau de bord, ajoutez une carte et cherchez « Mitsubishi WF-RAC system ». [Mise en place]({url})",
+        "L'intégration Mitsubishi WF-RAC comprend désormais une carte de tableau de bord qui affiche l'unité extérieure avec ses unités intérieures, ainsi que le circuit frigorifique avec les valeurs en direct. Pour l'ajouter, rechargez la page ou redémarrez l'application une fois, modifiez un tableau de bord, ajoutez une carte et cherchez « Mitsubishi WF-RAC system » sous « Par carte ». [Mise en place]({url})",
     ),
     "it": (
         "Novità: scheda di sistema per il tuo multi-split",
-        "L'integrazione Mitsubishi WF-RAC include ora una scheda per la plancia che mostra l'unità esterna con le sue unità interne e il circuito frigorifero con i valori in tempo reale. Per aggiungerla, modifica una plancia, aggiungi una scheda e cerca \"Mitsubishi WF-RAC system\". [Come configurarla]({url})",
+        'L\'integrazione Mitsubishi WF-RAC include ora una scheda per la plancia che mostra l\'unità esterna con le sue unità interne e il circuito frigorifero con i valori in tempo reale. Per aggiungerla, ricarica la pagina o riavvia l\'app una volta, modifica una plancia, aggiungi una scheda e cerca "Mitsubishi WF-RAC system" in "Per scheda". [Come configurarla]({url})',
     ),
     "ja": (
         "新機能：マルチエアコン用システムカード",
-        "Mitsubishi WF-RAC 統合に、室外機と室内機、そして冷媒回路をライブ値で表示するダッシュボードカードが加わりました。ダッシュボードを編集し、カードを追加して「Mitsubishi WF-RAC system」を検索してください。[設定方法]({url})",
+        "Mitsubishi WF-RAC 統合に、室外機と室内機、そして冷媒回路をライブ値で表示するダッシュボードカードが加わりました。ページを一度再読み込みするかアプリを再起動してから、ダッシュボードを編集し、カードを追加して「カード別」で「Mitsubishi WF-RAC system」を検索してください。[設定方法]({url})",
     ),
     "lt": (
         "Nauja: sistemos kortelė jūsų multi-split sistemai",
-        "Mitsubishi WF-RAC integracijoje dabar yra prietaisų skydelio kortelė, rodanti lauko bloką su vidiniais blokais ir šaltnešio kontūrą su realiojo laiko reikšmėmis. Norėdami ją pridėti, redaguokite prietaisų skydelį, pridėkite kortelę ir ieškokite „Mitsubishi WF-RAC system“. [Kaip nustatyti]({url})",
+        "Mitsubishi WF-RAC integracijoje dabar yra prietaisų skydelio kortelė, rodanti lauko bloką su vidiniais blokais ir šaltnešio kontūrą su realiojo laiko reikšmėmis. Norėdami ją pridėti, vieną kartą įkelkite puslapį iš naujo arba paleiskite programėlę iš naujo, redaguokite prietaisų skydelį, pridėkite kortelę ir skiltyje „Pagal kortelę“ ieškokite „Mitsubishi WF-RAC system“. [Kaip nustatyti]({url})",
     ),
     "lv": (
         "Jaunums: sistēmas kartīte jūsu multi-split sistēmai",
-        "Mitsubishi WF-RAC integrācijā tagad ir informācijas paneļa kartīte, kas rāda ārējo iekārtu ar tās iekšējām iekārtām un dzesēšanas kontūru ar reāllaika vērtībām. Lai to pievienotu, rediģējiet informācijas paneli, pievienojiet kartīti un meklējiet “Mitsubishi WF-RAC system”. [Kā iestatīt]({url})",
+        "Mitsubishi WF-RAC integrācijā tagad ir informācijas paneļa kartīte, kas rāda ārējo iekārtu ar tās iekšējām iekārtām un dzesēšanas kontūru ar reāllaika vērtībām. Lai to pievienotu, vienreiz pārlādējiet lapu vai restartējiet lietotni, rediģējiet informācijas paneli, pievienojiet kartīti un sadaļā “Pēc kartītes” meklējiet “Mitsubishi WF-RAC system”. [Kā iestatīt]({url})",
     ),
     "nl": (
         "Nieuw: systeemkaart voor je multi-split",
-        'De Mitsubishi WF-RAC-integratie bevat nu een dashboardkaart die de buitenunit met de binnenunits toont, en het koudemiddelcircuit met live waarden. Bewerk een dashboard, voeg een kaart toe en zoek naar "Mitsubishi WF-RAC system" om hem toe te voegen. [Instellen]({url})',
+        'De Mitsubishi WF-RAC-integratie bevat nu een dashboardkaart die de buitenunit met de binnenunits toont, en het koudemiddelcircuit met live waarden. Om hem toe te voegen, laad je de pagina één keer opnieuw of herstart je de app, bewerk je een dashboard, voeg je een kaart toe en zoek je onder "Per kaart" naar "Mitsubishi WF-RAC system". [Instellen]({url})',
     ),
     "pl": (
         "Nowość: karta systemu dla Twojego multi-splitu",
-        "Integracja Mitsubishi WF-RAC zawiera teraz kartę pulpitu, która pokazuje jednostkę zewnętrzną z jednostkami wewnętrznymi oraz obieg czynnika z bieżącymi odczytami. Aby ją dodać, edytuj pulpit, dodaj kartę i wyszukaj „Mitsubishi WF-RAC system”. [Konfiguracja]({url})",
+        "Integracja Mitsubishi WF-RAC zawiera teraz kartę pulpitu, która pokazuje jednostkę zewnętrzną z jednostkami wewnętrznymi oraz obieg czynnika z bieżącymi odczytami. Aby ją dodać, odśwież raz stronę lub uruchom ponownie aplikację, edytuj pulpit, dodaj kartę i w zakładce „Według karty” wyszukaj „Mitsubishi WF-RAC system”. [Konfiguracja]({url})",
     ),
     "sv": (
         "Nytt: systemkort för ditt multisplit-system",
-        "Integrationen Mitsubishi WF-RAC har nu ett instrumentpanelskort som visar utomhusenheten med dess inomhusenheter och köldmediekretsen med aktuella värden. Lägg till det genom att redigera en instrumentpanel, lägga till ett kort och söka efter ”Mitsubishi WF-RAC system”. [Så ställer du in det]({url})",
+        "Integrationen Mitsubishi WF-RAC har nu ett instrumentpanelskort som visar utomhusenheten med dess inomhusenheter och köldmediekretsen med aktuella värden. Lägg till det genom att ladda om sidan eller starta om appen en gång, redigera en instrumentpanel, lägga till ett kort och söka efter ”Mitsubishi WF-RAC system” under ”Efter kort”. [Så ställer du in det]({url})",
     ),
     "tr": (
         "Yeni: multi-split sisteminiz için sistem kartı",
-        'Mitsubishi WF-RAC entegrasyonu artık dış üniteyi iç üniteleriyle birlikte ve soğutucu devresini canlı değerlerle gösteren bir pano kartı içeriyor. Eklemek için bir panoyu düzenleyin, kart ekleyin ve "Mitsubishi WF-RAC system" araması yapın. [Kurulum]({url})',
+        'Mitsubishi WF-RAC entegrasyonu artık dış üniteyi iç üniteleriyle birlikte ve soğutucu devresini canlı değerlerle gösteren bir pano kartı içeriyor. Eklemek için sayfayı bir kez yenileyin veya uygulamayı yeniden başlatın, bir panoyu düzenleyin, kart ekleyin ve "Karta Göre" sekmesinde "Mitsubishi WF-RAC system" araması yapın. [Kurulum]({url})',
     ),
     "zh-hans": (
         "新功能：多联机系统卡片",
-        "Mitsubishi WF-RAC 集成现在附带一个仪表板卡片，可显示室外机及其室内机，以及带实时读数的制冷回路。添加方法：编辑仪表板，添加卡片并搜索“Mitsubishi WF-RAC system”。[设置说明]({url})",
+        "Mitsubishi WF-RAC 集成现在附带一个仪表板卡片，可显示室外机及其室内机，以及带实时读数的制冷回路。添加方法：先刷新一次页面或重启应用，然后编辑仪表板，添加卡片，并在“按卡片”下搜索“Mitsubishi WF-RAC system”。[设置说明]({url})",
     ),
     "zh-hant": (
         "新功能：多聯機系統卡片",
-        "Mitsubishi WF-RAC 整合現在附帶一張儀表板卡片，可顯示室外機及其室內機，以及帶即時讀數的冷媒迴路。新增方式：編輯儀表板，新增卡片並搜尋「Mitsubishi WF-RAC system」。[設定說明]({url})",
+        "Mitsubishi WF-RAC 整合現在附帶一張儀表板卡片，可顯示室外機及其室內機，以及帶即時讀數的冷媒迴路。新增方式：先重新載入一次頁面或重新啟動應用程式，然後編輯儀表板，新增卡片，並在「以面板搜尋」下搜尋「Mitsubishi WF-RAC system」。[設定說明]({url})",
     ),
 }
 
