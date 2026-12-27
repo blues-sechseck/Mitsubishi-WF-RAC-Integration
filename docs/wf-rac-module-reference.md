@@ -542,7 +542,7 @@ value alone is ignored. Those set-bits are:
 | --- | --- | --- | --- |
 | Power | `DB0[0]` | `DB0[1]` | `command[2] \|= 0x02` (+`0x01` for on) |
 | Mode | `DB0[4:2]` | `DB0[5]` | `command[2] \|= 0x20` |
-| Vane up/down swing | `DB0[6]` | `DB0[7]` | `command[2] \|= 0x80` |
+| Vane up/down swing | `DB0[6]` | `DB0[7]` and `DB1[7]` | `command[2] \|= 0x80` (+`0x40` for on), `command[3] \|= 0x80` |
 | Vane up/down position | `DB1[5:4]` | `DB1[7]` | `command[3] \|= 0x80` |
 | Fan | `DB1[1:0]` | `DB1[3]` | `command[3] \|= 0x08` |
 | Setpoint | `DB2[6:0]` | `DB2[7]` | `command[4] = temp*2 \| 0x80` |
