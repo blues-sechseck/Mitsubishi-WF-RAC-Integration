@@ -1,6 +1,6 @@
 /*
- * Lovelace card for a Mitsubishi WF-RAC multi-split: the outdoor unit on top,
- * its indoor units below, a pipe between them that shows who is being served.
+ * Lovelace card for a Mitsubishi WF-RAC system: the outdoor unit on top, its
+ * indoor units below, a pipe between them that shows who is being served.
  *
  * Plain ES module, no build step. Everything is read from the entity and
  * device registries the frontend already has (hass.devices, hass.entities),
@@ -60,6 +60,23 @@ function findOutdoorDeviceId(hass) {
   );
   const outdoor = devices.find((d) => ours.has(d.id) && parents.has(d.id));
   return outdoor ? outdoor.id : undefined;
+}
+
+// A single-split without an outdoor unit device: the indoor unit carries the
+// outdoor readings too, so it can stand for both. Several such units leave
+// the choice to the card's configuration.
+function findOnlyIndoorDeviceId(hass) {
+  const { devices, entities } = registries(hass);
+  const indoor = devices.filter((d) => findClimate(entities, d.id));
+  return indoor.length === 1 ? indoor[0].id : undefined;
+}
+
+// Other integrations link their devices to ours as well, a thermostat that
+// wraps the climate entity for example. Only ours are indoor units.
+function indoorDevices(devices, entities, outdoorDevice) {
+  if (findClimate(entities, outdoorDevice.id)) return [outdoorDevice];
+  const ours = new Set(entities.map((entry) => entry.device_id));
+  return devices.filter((d) => d.via_device_id === outdoorDevice.id && ours.has(d.id));
 }
 
 function deviceName(device) {
@@ -217,11 +234,12 @@ function buildCircuit(hass, entities, outdoorId, model, known) {
 function buildModel(hass, config, view) {
   const t = strings(hass);
   const { devices, entities } = registries(hass);
-  const outdoorId = config.outdoor_unit || findOutdoorDeviceId(hass);
+  const outdoorId = config.outdoor_unit || findOutdoorDeviceId(hass) || findOnlyIndoorDeviceId(hass);
   const outdoorDevice = devices.find((d) => d.id === outdoorId);
   const model = { view, title: config.title || "", noOutdoor: t.noOutdoor, outdoor: null, members: [] };
   if (!outdoorDevice) return model;
 
+  const indoor = indoorDevices(devices, entities, outdoorDevice);
   const id = (domain, key) => findEntity(entities, outdoorId, domain, key);
   const frequency = id("sensor", "compressor_frequency");
   const direction = id("sensor", "cool_hot_judge");
@@ -230,7 +248,7 @@ function buildModel(hass, config, view) {
   const defrost = id("binary_sensor", "defrost");
   const directionState = direction && hass.states[direction];
   model.outdoor = {
-    name: deviceName(outdoorDevice),
+    name: indoor.includes(outdoorDevice) ? t.outdoorUnit : deviceName(outdoorDevice),
     direction:
       directionState && ["heating", "cooling"].includes(directionState.state)
         ? directionState.state
@@ -248,8 +266,7 @@ function buildModel(hass, config, view) {
     defrostId: defrost || "",
   };
 
-  model.members = devices
-    .filter((d) => d.via_device_id === outdoorId)
+  model.members = indoor
     .map((device) => {
       const climate = findClimate(entities, device.id);
       const demand = findEntity(entities, device.id, "binary_sensor", "compressor");
@@ -614,7 +631,7 @@ class MitsubishiWfRacSystemCard extends HTMLElement {
   }
 
   static getStubConfig(hass) {
-    const outdoor = findOutdoorDeviceId(hass);
+    const outdoor = findOutdoorDeviceId(hass) || findOnlyIndoorDeviceId(hass);
     return outdoor ? { outdoor_unit: outdoor } : {};
   }
 
