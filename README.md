@@ -17,7 +17,7 @@ not affiliated with or endorsed by Mitsubishi Heavy Industries.
   <img src="https://raw.githubusercontent.com/blues-sechseck/Mitsubishi-WF-RAC-Integration/main/docs/images/system-card-circuit.png" alt="System card, refrigerant circuit" width="49%">
 </p>
 
-On a multi-split, the [system card](#system-card) shows the outdoor unit with its indoor units, and
+The [system card](#system-card) shows the outdoor unit with its indoor units, and
 the refrigerant circuit with live readings. It comes with the integration and needs no extra setup.
 
 > **Not compatible with Mitsubishi Electric systems** (e.g. those using a MAC-577IF2-E interface) or
@@ -455,6 +455,8 @@ outdoor_unit: 0123456789abcdef0123456789abcdef  # optional: device id of the out
 ```
 
 Without `outdoor_unit` the card uses the first outdoor unit it finds.
+
+On a single-split no outdoor unit has to be set up: the card reads both sides from the one indoor unit. With several single-splits, add one card for each and select the indoor unit as `outdoor_unit`.
 
 A switch at the top of the card changes to the refrigerant circuit: the compressor, four-way valve and coils drawn with live readings, and the expansion valve (EEV) and indoor coil of every indoor unit. Set `view: circuit` to start there; the default is `overview`. The button beside the switch opens the current view enlarged. The EEV and indoor coil sensors are disabled by default, so enable them on the indoor units to see those points.
 
