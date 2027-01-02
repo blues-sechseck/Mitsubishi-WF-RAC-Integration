@@ -26,6 +26,7 @@ from custom_components.mitsubishi_wf_rac.const import (
 from custom_components.mitsubishi_wf_rac.coordinator import Device
 from custom_components.mitsubishi_wf_rac.sensor import PredictiveCompensationSensor
 from homeassistant.components.climate.const import HVACMode
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.restore_state import RestoredExtraData
 from homeassistant.util import dt as dt_util
 
@@ -462,8 +463,6 @@ async def test_the_half_survives_a_restart(device):
 
 
 async def test_a_failed_write_is_retried_against_what_the_unit_reports(device):
-    from homeassistant.exceptions import HomeAssistantError
-
     _unit(device, HVACMode.COOL, 22)
     entity = _entity(device)
     device.external_temperature.half_step = 22
@@ -585,3 +584,100 @@ async def test_a_restored_step_waits_for_a_source_that_has_not_reported(device):
         }
     finally:
         entity._call_on_remove_callbacks()
+
+
+def _answer_when_told(device: Device, entity: AircoClimate, count: int):
+    """Let each write be answered only on demand; return the gates and what was shown."""
+    gates = [asyncio.Event() for _ in range(count)]
+    waiting = iter(gates)
+    shown: list[float | None] = []
+    entity.async_write_ha_state = Mock(
+        side_effect=lambda: shown.append(entity.target_temperature)
+    )
+
+    async def queue(params):
+        await next(waiting).wait()
+        device.airco.PresetTemp = params.get(
+            AirconCommands.PresetTemp, device.airco.PresetTemp
+        )
+        entity._handle_coordinator_update()
+
+    device.async_queue_command.side_effect = queue
+    return gates, shown
+
+
+@pytest.mark.parametrize("temperature", [21.0, 19.5, 20.0, 21.5])
+async def test_leaving_a_half_shows_it_until_the_unit_has_answered(device, temperature):
+    """An update that lands in between must not show the bare whole degree."""
+    _unit(device, HVACMode.HEAT, 20)
+    _feed(device)
+    device.external_temperature.half_step = 20.0
+    entity = _entity(device)
+    (gate,), shown = _answer_when_told(device, entity, 1)
+
+    write = asyncio.create_task(entity.async_set_temperature(temperature=temperature))
+    await asyncio.sleep(0)
+    entity._handle_coordinator_update()
+    assert shown == [20.5]
+
+    gate.set()
+    await write
+    assert set(shown) == {20.5, temperature}
+    assert shown[-1] == temperature
+
+
+async def test_a_second_change_before_the_first_is_answered_keeps_the_half(device):
+    _unit(device, HVACMode.HEAT, 20)
+    _feed(device)
+    entity = _entity(device)
+    (first_gate, second_gate), shown = _answer_when_told(device, entity, 2)
+
+    first = asyncio.create_task(entity.async_set_temperature(temperature=20.5))
+    await asyncio.sleep(0)
+    entity._handle_coordinator_update()
+    second = asyncio.create_task(entity.async_set_temperature(temperature=21.0))
+    await asyncio.sleep(0)
+    first_gate.set()
+    await first
+    entity._handle_coordinator_update()
+    assert set(shown) == {20.5}
+
+    second_gate.set()
+    await second
+    assert shown[-1] == 21.0
+    assert 20.0 not in shown
+
+
+async def test_switching_to_auto_shows_the_half_until_the_unit_has_answered(device):
+    """Auto carries the half itself, which the unit reports only afterwards."""
+    _unit(device, HVACMode.HEAT, 20)
+    _feed(device)
+    device.external_temperature.half_step = 20.0
+    entity = _entity(device)
+    entity._update_state()
+    (gate,), shown = _answer_when_told(device, entity, 1)
+
+    write = asyncio.create_task(entity.async_set_hvac_mode(HVACMode.AUTO))
+    await asyncio.sleep(0)
+    entity._handle_coordinator_update()
+    gate.set()
+    await write
+    assert set(shown) == {20.5}
+
+
+async def test_a_refused_change_lets_go_of_the_held_half(device):
+    """Nothing may be held once no write is on its way."""
+    _unit(device, HVACMode.HEAT, 20)
+    _feed(device)
+    device.external_temperature.half_step = 20.0
+    entity = _entity(device)
+    entity.async_write_ha_state = Mock()
+    device.async_queue_command.side_effect = HomeAssistantError("refused")
+
+    with pytest.raises(HomeAssistantError):
+        await entity.async_set_temperature(temperature=21.0)
+
+    assert entity._held_half_steps == frozenset()
+    device.airco.PresetTemp = 20
+    entity._handle_coordinator_update()
+    assert entity.target_temperature == 20.0

@@ -182,6 +182,11 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
     # _reconcile_half_step): while one runs, the unit's reported setpoint is
     # not yet the one just sent and must not be read as a foreign change.
     _half_writes: int = 0
+    # Half steps given up by a command still on its way. Until the unit has
+    # answered it reports the whole degree they belong to, which is shown with
+    # its half meanwhile. Several, because a second command can follow before
+    # the first is answered.
+    _held_half_steps: frozenset[float] = frozenset()
     # False from a restart until the feed's own logic has spoken, while a
     # restored half step waits for a source that has not reported yet: "no
     # value yet" is not "feed stopped".
@@ -796,6 +801,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         ):
             self._clear_prediction()
         feed = self.coordinator.external_temperature
+        self._hold_half_step()
         if wire_temp % 1 and self._feed_regulates(target_hvac_mode):
             wire_temp = float(math.floor(wire_temp))
             feed.half_step = wire_temp
@@ -815,6 +821,23 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
             await self.coordinator.async_queue_command(params)
         finally:
             self._half_writes -= 1
+            if self._release_half_steps():
+                self._apply_state()
+                self._refresh_prediction()
+                self.async_write_ha_state()
+
+    def _hold_half_step(self) -> None:
+        """Keep showing the current half step until the next command is answered."""
+        half_step = self.coordinator.external_temperature.half_step
+        if half_step is not None:
+            self._held_half_steps |= {half_step}
+
+    def _release_half_steps(self) -> bool:
+        """Let go of the held half steps once no command is on its way."""
+        if self._half_writes or not self._held_half_steps:
+            return False
+        self._held_half_steps = frozenset()
+        return True
 
     async def _queue_with_half_step(
         self, params: dict[AirconCommands, Any], hvac_mode: HVACMode
@@ -829,6 +852,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         if hvac_mode != self._attr_hvac_mode:
             self._clear_prediction()
         if hvac_mode != HVACMode.OFF:
+            self._hold_half_step()
             params = {**params, **self._half_step_setpoint(hvac_mode)}
         await self._queue_counted(params)
 
@@ -921,6 +945,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
                 float(self.coordinator.airco.PresetTemp) != feed.half_step
             ):
                 feed.half_step = None
+            self._release_half_steps()
             self._apply_state()
             self.async_write_ha_state()
 
@@ -1180,7 +1205,7 @@ class AircoClimate(WfRacEntity, ClimateEntity, RestoreEntity):
         setpoint = self.coordinator.airco.PresetTemp
         target = setpoint + self._resolve_target_offset(mode)
         half_step = self.coordinator.external_temperature.half_step
-        if half_step is not None and setpoint == half_step:
+        if setpoint == half_step or setpoint in self._held_half_steps:
             target += 0.5
         return target
 

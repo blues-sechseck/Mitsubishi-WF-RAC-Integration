@@ -22,7 +22,7 @@
   "requirements": [
     "pywfrac==0.1.22"
   ],
-  "version": "2027.1-beta1",
+  "version": "2027.1-beta2",
   "zeroconf": [
     "_beaver._tcp.local."
   ]
