@@ -454,6 +454,8 @@ title: Heat pump
 outdoor_unit: 0123456789abcdef0123456789abcdef  # optional: device id of the outdoor unit
 ```
 
+If the card shows **Configuration error** after Home Assistant has restarted, reload the page or close and reopen the app. A page that loads while Home Assistant is still starting misses the card.
+
 Without `outdoor_unit` the card uses the first outdoor unit it finds.
 
 On a single-split no outdoor unit has to be set up: the card reads both sides from the one indoor unit. With several single-splits, add one card for each and select the indoor unit as `outdoor_unit`.
