@@ -585,3 +585,45 @@ async def test_a_restored_step_waits_for_a_source_that_has_not_reported(device):
         }
     finally:
         entity._call_on_remove_callbacks()
+
+
+@pytest.mark.parametrize(
+    ("new_temperature", "expected_final"),
+    [(21.0, 21.0), (19.5, 19.5), (20.0, 20.0)],
+)
+async def test_leaving_a_half_step_does_not_dip_while_command_is_in_flight(
+    device, new_temperature, expected_final
+):
+    """State writes while leaving a half-degree setpoint must keep showing 20.5."""
+    in_flight = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_queue(params):
+        in_flight.set()
+        await release.wait()
+        if AirconCommands.PresetTemp in params:
+            device.airco.PresetTemp = params[AirconCommands.PresetTemp]
+        entity._handle_coordinator_update()
+
+    device.async_queue_command.side_effect = slow_queue
+    _unit(device, HVACMode.HEAT, 20)
+    _feed(device)
+    device.external_temperature.half_step = 20.0
+    entity = _entity(device)
+    entity.async_write_ha_state = Mock()
+    entity._update_state()
+    assert entity.target_temperature == 20.5
+
+    task = asyncio.create_task(
+        entity.async_set_temperature(temperature=new_temperature)
+    )
+    await in_flight.wait()
+
+    # An unrelated coordinator update arrives before the unit answers.
+    entity._handle_coordinator_update()
+    assert entity.target_temperature == 20.5
+
+    release.set()
+    await task
+    assert entity.target_temperature == expected_final
+    assert entity._inflight_half_step is None
